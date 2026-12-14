@@ -52,10 +52,19 @@ public class Setup {
 
         StringBuilder result = new StringBuilder();
         result.append("APPLICANT_KEY = ").append(field(response.body(), "APPLICANT_KEY")).append("\n\n");
+        // Each *_CONN is an object whose values (URL, ID, PASSWORD, ...) are encrypted one by one.
         for (String name : CONN_FIELDS) {
-            String encrypted = field(response.body(), name);
-            String decrypted = encrypted == null ? "(not found as a string, check response.json)" : Crypto.decrypt(encrypted, phone);
-            result.append(name).append(" = ").append(decrypted).append("\n\n");
+            Matcher object = Pattern.compile("\"" + name + "\"\\s*:\\s*\\{([^}]*)\\}").matcher(response.body());
+            if (!object.find()) {
+                result.append(name).append(" = (not found, check response.json)\n\n");
+                continue;
+            }
+            Matcher entry = Pattern.compile("\"(\\w+)\"\\s*:\\s*\"([^\"]*)\"").matcher(object.group(1));
+            while (entry.find()) {
+                result.append(name).append('.').append(entry.group(1)).append(" = ")
+                        .append(Crypto.decrypt(entry.group(2), phone)).append('\n');
+            }
+            result.append('\n');
         }
         String sample = field(response.body(), "SAMPLE_DATA");
         if (sample != null) {
@@ -67,7 +76,7 @@ public class Setup {
         System.out.println(result);
     }
 
-    /** Reads a string value from the flat JSON response; enough here, so no JSON library. */
+    /** Reads a top-level string value from the JSON response; enough here, so no JSON library. */
     static String field(String json, String name) {
         Matcher m = Pattern.compile("\"" + name + "\"\\s*:\\s*\"([^\"]*)\"").matcher(json);
         return m.find() ? m.group(1) : null;
