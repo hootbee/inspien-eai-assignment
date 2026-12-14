@@ -1,0 +1,9 @@
+target/
+# Holds API credentials, decrypted connection info and personal data: never commit
+config.properties
+setup-output/
+logs/
+.idea/
+*.iml
+.DS_Store
+dependency-reduced-pom.xml

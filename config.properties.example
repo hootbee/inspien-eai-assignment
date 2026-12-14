@@ -1,0 +1,28 @@
+# Copy to config.properties and fill in. config.properties is git-ignored.
+
+# --- Step 0: recruiting API (assignment slide 5) ---
+api.url=https://inspien.it-cpi002-rt.cfapps.ap10.hana.ondemand.com/http/RecruitingTest
+api.username=
+api.password=
+applicant.name=
+# Format: 010-1234-5678 (also the AES decryption key source)
+applicant.phone=
+applicant.email=
+
+# --- Filled in after running Setup (decrypted connection info) ---
+applicant.key=
+order.db.url=
+order.db.user=
+order.db.password=
+shipment.db.url=
+shipment.db.user=
+shipment.db.password=
+ftp.host=
+ftp.port=21
+ftp.user=
+ftp.password=
+ftp.dir=
+
+# --- Runtime ---
+server.port=8080
+shipment.interval.seconds=60
