@@ -17,11 +17,13 @@ com.inspien.eai
 ├── Main          entry point, manual constructor injection
 ├── Config        reads config.properties
 ├── setup/        step 0: call recruiting API, decrypt connection info
+├── domain/       Order record
 ├── controller/   OrderController: HTTP endpoint (interface 1)
 ├── service/      OrderService, OrderXmlParser, ReceiptService, ShipmentService
 ├── repository/   JDBC access to ORDER_TB / SHIPMENT_TB
-├── client/       FtpUploader: external FTP transport (interface 2)
-└── scheduler/    ShipmentScheduler: periodic trigger (interface 3)
+└── client/       FtpUploader: external FTP transport (interface 2)
+
+Background jobs (receipts, shipments) run on a ScheduledExecutorService set up in Main.
 ```
 
 ## Run

@@ -25,4 +25,5 @@ ftp.dir=
 
 # --- Runtime ---
 server.port=8080
+receipt.interval.seconds=30
 shipment.interval.seconds=60
