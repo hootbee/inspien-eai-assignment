@@ -3,9 +3,11 @@ package com.inspien.eai;
 import com.inspien.eai.controller.OrderController;
 import com.inspien.eai.repository.Database;
 import com.inspien.eai.repository.OrderRepository;
+import com.inspien.eai.repository.ShipmentRepository;
 import com.inspien.eai.client.FtpUploader;
 import com.inspien.eai.service.OrderService;
 import com.inspien.eai.service.ReceiptService;
+import com.inspien.eai.service.ShipmentService;
 import com.inspien.eai.service.OrderXmlParser;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
@@ -48,6 +50,9 @@ public class Main {
                 config.get("ftp.user"), config.get("ftp.password"), config.get("ftp.dir"));
         ReceiptService receiptService = new ReceiptService(orderDb, orderRepository, ftpUploader, config.get("applicant.name"));
 
+        Database shipmentDb = new Database(config.get("shipment.db.url"), config.get("shipment.db.user"), config.get("shipment.db.password"));
+        ShipmentService shipmentService = new ShipmentService(orderDb, shipmentDb, orderRepository, new ShipmentRepository(applicantKey));
+
         int port = config.getInt("server.port");
         HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
         server.createContext("/orders", new OrderController(orderService));
@@ -55,9 +60,10 @@ public class Main {
         log.info("Applicant " + applicantKey + ": listening on http://localhost:" + port + "/orders");
 
         // Background jobs (what @Scheduled would do). First run right at startup, then after each fixed delay.
+        // One thread: jobs never overlap each other, which keeps ID generation and status updates simple.
         ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
         scheduler.scheduleWithFixedDelay(receiptService::uploadMissing, 0, config.getInt("receipt.interval.seconds"), TimeUnit.SECONDS);
-        // TODO interface 3: schedule ShipmentService every shipment.interval.seconds
+        scheduler.scheduleWithFixedDelay(shipmentService::shipNewOrders, 0, config.getInt("shipment.interval.seconds"), TimeUnit.SECONDS);
     }
 
     /** Console logging is on by default; also keep everything in logs/app.log for tracing. */

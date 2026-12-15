@@ -22,6 +22,8 @@ public class OrderRepository {
 
     /** Set by interface 1; interface 3 picks these up for shipment. */
     public static final String STATUS_NEW = "N";
+    /** Set by interface 3 once the order is in SHIPMENT_TB. */
+    public static final String STATUS_SHIPPED = "Y";
 
     private final String applicantKey;
 
@@ -58,11 +60,23 @@ public class OrderRepository {
 
     /** All orders of this applicant, oldest first. */
     public List<Order> findAll(Connection conn) throws SQLException {
+        return find(conn, "", null);
+    }
+
+    /** Orders in one STATUS, oldest first. */
+    public List<Order> findByStatus(Connection conn, String status) throws SQLException {
+        return find(conn, " AND STATUS = ?", status);
+    }
+
+    private List<Order> find(Connection conn, String extraCondition, String param) throws SQLException {
         List<Order> orders = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(
                 "SELECT ORDER_ID, USER_ID, ITEM_ID, NAME, ADDRESS, ITEM_NAME, PRICE, CREATE_TIME"
-                        + " FROM ORDER_TB WHERE APPLICANT_KEY = ? ORDER BY ORDER_ID")) {
+                        + " FROM ORDER_TB WHERE APPLICANT_KEY = ?" + extraCondition + " ORDER BY ORDER_ID")) {
             ps.setString(1, applicantKey);
+            if (param != null) {
+                ps.setString(2, param);
+            }
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     Timestamp created = rs.getTimestamp(8);
@@ -73,6 +87,21 @@ public class OrderRepository {
             }
         }
         return orders;
+    }
+
+    /** Moves orders from one STATUS to another; rows not in `from` are left alone. */
+    public void updateStatus(Connection conn, List<String> orderIds, String from, String to) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "UPDATE ORDER_TB SET STATUS = ? WHERE APPLICANT_KEY = ? AND ORDER_ID = ? AND STATUS = ?")) {
+            for (String id : orderIds) {
+                ps.setString(1, to);
+                ps.setString(2, applicantKey);
+                ps.setString(3, id);
+                ps.setString(4, from);
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
     }
 
     public void insertAll(Connection conn, List<Order> orders) throws SQLException {
