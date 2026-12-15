@@ -136,7 +136,7 @@ public class OrderService {
                 return "missing required value";
             }
             if (v.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
-                return "value longer than " + MAX_BYTES + " bytes: " + v;
+                return "value longer than " + MAX_BYTES + " bytes"; // value itself left out: may be personal data, may be huge
             }
         }
         return null;

@@ -18,8 +18,11 @@ class CryptoTest {
     }
 
     @Test
-    void decryptReversesEncrypt() throws Exception {
-        String plain = "{\"host\":\"db.example\",\"user\":\"테스트\"}";
-        assertEquals(plain, Crypto.decrypt(Crypto.encrypt(plain, PHONE), PHONE));
+    void decryptsCiphertextMadeByOpenssl() throws Exception {
+        // Independent reference, so a wrong mode or padding would fail:
+        // printf '%s' '{"URL":"jdbc:oracle:thin:@db.example:1521:ORCL"}' \
+        //   | openssl enc -aes-128-ecb -K 658dd4d695d829188d6b27ed3358a00c -base64 -A
+        String cipherText = "Cj0TaXL8PYV/qz/ijy1X+H9TIWpqDfQhziddwqu07xU0/wJBzoEEynFZ7xd07JZuICInxliUH09atxS5+E1Y1A==";
+        assertEquals("{\"URL\":\"jdbc:oracle:thin:@db.example:1521:ORCL\"}", Crypto.decrypt(cipherText, PHONE));
     }
 }

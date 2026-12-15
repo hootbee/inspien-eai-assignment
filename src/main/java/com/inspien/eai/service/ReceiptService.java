@@ -47,7 +47,7 @@ public class ReceiptService {
      */
     // ponytail: reads all orders and lists the whole directory each run; fine for hundreds of files,
     // track sent receipts in the DB if this grows to many thousands.
-    public synchronized void uploadMissing() {
+    public void uploadMissing() {
         try {
             List<Order> orders;
             try (Connection conn = orderDb.open()) {
@@ -68,7 +68,10 @@ public class ReceiptService {
                         log.info("RECEIPT " + order.orderId() + " uploaded as " + fileName);
                     } catch (IOException e) {
                         failed++;
-                        log.warning("RECEIPT " + order.orderId() + " upload failed, retry next run: " + e.getMessage());
+                        // ponytail: a transfer cut midway can leave a partial file that this account cannot
+                        // overwrite or delete, and the next run would skip it because the name is listed.
+                        log.warning("RECEIPT " + order.orderId() + " upload failed, retry next run"
+                                + " (if a partial " + fileName + " exists on FTP, check it manually): " + e.getMessage());
                     }
                 }
                 if (uploaded + failed > 0) {

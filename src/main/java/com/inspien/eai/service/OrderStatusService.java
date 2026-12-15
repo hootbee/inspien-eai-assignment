@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -49,7 +50,7 @@ public class OrderStatusService {
     public record Report(List<OrderStatus> orders, String ftpError) {
 
         public Map<String, Long> countByStage() {
-            return orders.stream().collect(Collectors.groupingBy(OrderStatus::stage, java.util.TreeMap::new, Collectors.counting()));
+            return orders.stream().collect(Collectors.groupingBy(OrderStatus::stage, TreeMap::new, Collectors.counting()));
         }
     }
 

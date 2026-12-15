@@ -15,16 +15,14 @@ Controller -> Service -> Repository, like Spring MVC, but wired by hand in `Main
 
 ```
 com.inspien.eai
-├── Main          entry point, manual constructor injection
+├── Main          entry point, manual constructor injection, schedules background jobs
 ├── Config        reads config.properties
 ├── setup/        step 0: call recruiting API, decrypt connection info
-├── domain/       Order record
-├── controller/   OrderController: HTTP endpoint (interface 1)
-├── service/      OrderService, OrderXmlParser, ReceiptService, ShipmentService
+├── controller/   HTTP endpoints (POST /orders, GET /orders/status)
+├── service/      business logic per interface
 ├── repository/   JDBC access to ORDER_TB / SHIPMENT_TB
-└── client/       FtpUploader: external FTP transport (interface 2)
-
-Background jobs (receipts, shipments) run on a ScheduledExecutorService set up in Main.
+├── client/       FTP transport
+└── domain/       Order, Shipment records
 ```
 
 ## Run
@@ -35,3 +33,8 @@ mvn package
 java -cp target/eai-assignment.jar com.inspien.eai.setup.Setup   # once; copy decrypted values into config.properties
 java -jar target/eai-assignment.jar
 ```
+
+## Notes
+
+- An order whose USER_ID + ITEM_ID is already stored is rejected as a resend. This keeps a repeated request
+  harmless (rows cannot be deleted), at the cost of also rejecting a genuine repeat purchase of the same item.

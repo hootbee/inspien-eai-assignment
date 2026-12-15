@@ -24,12 +24,12 @@ final class Http {
     }
 
     /** JSON string literal with escaping, or null. */
-    static String str(Object value) {
+    static String str(String value) {
         if (value == null) {
             return "null";
         }
         StringBuilder sb = new StringBuilder("\"");
-        for (char c : value.toString().toCharArray()) {
+        for (char c : value.toCharArray()) {
             switch (c) {
                 case '"' -> sb.append("\\\"");
                 case '\\' -> sb.append("\\\\");

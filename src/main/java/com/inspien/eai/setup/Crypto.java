@@ -29,11 +29,4 @@ public final class Crypto {
         byte[] plain = cipher.doFinal(Base64.getDecoder().decode(base64CipherText.trim()));
         return new String(plain, StandardCharsets.UTF_8);
     }
-
-    /** Only used by the test to check that decrypt reverses a known encryption. */
-    static String encrypt(String plainText, String phone) throws GeneralSecurityException {
-        Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-        cipher.init(Cipher.ENCRYPT_MODE, keyFrom(phone));
-        return Base64.getEncoder().encodeToString(cipher.doFinal(plainText.getBytes(StandardCharsets.UTF_8)));
-    }
 }
