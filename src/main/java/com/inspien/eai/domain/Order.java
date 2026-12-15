@@ -107,7 +107,6 @@ public class Order implements Persistable<Order.Key> {
     }
 
     /** Composite PK class required by @IdClass: same field names as the @Id fields. */
-    @Getter
     @EqualsAndHashCode
     @NoArgsConstructor
     @AllArgsConstructor

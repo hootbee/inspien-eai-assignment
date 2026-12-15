@@ -2,6 +2,9 @@ package com.inspien.eai.service;
 
 import com.inspien.eai.config.ApplicantProperties;
 import com.inspien.eai.domain.Order;
+import com.inspien.eai.dto.ReceiveResponse.Rejection;
+import com.inspien.eai.dto.ReceiveResponse.SavedOrder;
+import com.inspien.eai.dto.ReceiveResponse;
 import com.inspien.eai.repository.OrderRepository;
 import com.inspien.eai.service.OrderXmlParser.Header;
 import com.inspien.eai.service.OrderXmlParser.Item;
@@ -35,24 +38,6 @@ public class OrderService {
 
     private static final int MAX_BYTES = 100; // every column is VARCHAR2(100 BYTE), DB charset AL32UTF8
 
-    /** An ITEM (or HEADER) that was not saved, and why. itemId is null for HEADER problems. */
-    @Getter
-    @AllArgsConstructor
-    public static class Rejection {
-        private final String userId;
-        private final String itemId;
-        private final String reason;
-    }
-
-    @Getter
-    @AllArgsConstructor
-    public static class Result {
-        private final String requestId;
-        private final int receivedItems;
-        private final List<Order> saved;
-        private final List<Rejection> rejected;
-    }
-
     /** Outcome of validation: orders still without ORDER_ID, plus rejections. */
     @Getter
     @AllArgsConstructor
@@ -67,14 +52,12 @@ public class OrderService {
 
     /**
      * One transaction: all valid orders of the request are saved, or none (rollback on any exception).
-     *
-     * ORDER_ID is MAX + 1 and Tomcat runs requests in parallel, so two requests at the same moment could
-     * pick the same ID. Then the PK makes the second INSERT fail, its whole request rolls back, and the
-     * caller gets 409 and sends it again (ApiExceptionHandler). No duplicate and no half-saved request.
+     * ORDER_ID is MAX + 1, so two parallel requests could pick the same ID: the PK makes the later
+     * INSERT fail, that request rolls back and the caller gets 409 (ApiExceptionHandler).
      */
     // ponytail: fine for this traffic; use a DB sequence if concurrent orders become common
     @Transactional
-    public Result receive(String xml) {
+    public ReceiveResponse receive(String xml) {
         String requestId = UUID.randomUUID().toString().substring(0, 8);
         Parsed parsed = parser.parse(xml);
         log.info("[{}] received {} HEADER, {} ITEM", requestId, parsed.getHeaders().size(), parsed.getItems().size());
@@ -98,7 +81,10 @@ public class OrderService {
             log.warn("[{}] REJECTED user={}, item={}: {}", requestId, r.getUserId(), r.getItemId(), r.getReason());
         }
         log.info("[{}] done: saved {}, rejected {}", requestId, validated.getOrders().size(), validated.getRejected().size());
-        return new Result(requestId, parsed.getItems().size(), validated.getOrders(), validated.getRejected());
+        List<SavedOrder> saved = validated.getOrders().stream()
+                .map(o -> new SavedOrder(o.getOrderId(), o.getUserId(), o.getItemId())).toList();
+        return new ReceiveResponse(requestId, parsed.getItems().size(), saved.size(), validated.getRejected().size(),
+                saved, validated.getRejected());
     }
 
     /**

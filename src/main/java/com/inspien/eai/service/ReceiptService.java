@@ -31,17 +31,13 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ReceiptService {
 
-    private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final OrderRepository orderRepository;
     private final FtpUploader ftpUploader;
     private final ApplicantProperties applicant;
 
-    /**
-     * Uploads receipts for every order that has none on the server yet.
-     * Right at startup, then receipt.interval.seconds after each run ends. If a run throws,
-     * Spring logs the error (into error.log) and still runs the job again next time.
-     */
+    /** Uploads receipts for every order that has none on the server yet. Scheduling: see ShipmentService. */
     // ponytail: reads all orders and lists the whole directory each run; fine for hundreds of files,
     // track sent receipts in the DB if this grows to many thousands.
     @Scheduled(initialDelay = 0, fixedDelayString = "${receipt.interval.seconds}", timeUnit = TimeUnit.SECONDS)

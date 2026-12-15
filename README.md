@@ -22,7 +22,8 @@ com.inspien.eai
 ├── service/      business logic per interface
 ├── repository/   Spring Data JPA repositories for ORDER_TB / SHIPMENT_TB
 ├── client/       FTP transport
-└── domain/       Order, Shipment JPA entities
+├── domain/       Order, Shipment JPA entities
+└── dto/          API response bodies
 ```
 
 ## Run

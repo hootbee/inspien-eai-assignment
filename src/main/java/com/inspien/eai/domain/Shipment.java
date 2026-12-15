@@ -72,7 +72,6 @@ public class Shipment implements Persistable<Shipment.Key> {
         this.stored = true;
     }
 
-    @Getter
     @EqualsAndHashCode
     @NoArgsConstructor
     @AllArgsConstructor

@@ -1,16 +1,12 @@
 package com.inspien.eai.controller;
 
-import com.inspien.eai.service.OrderService.Rejection;
-import com.inspien.eai.service.OrderService.Result;
+import com.inspien.eai.dto.ReceiveResponse;
 import com.inspien.eai.service.OrderService;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
-import java.util.List;
-import lombok.AllArgsConstructor;
-import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,26 +28,6 @@ public class OrderController {
     private static final int MAX_BODY_BYTES = 5 * 1024 * 1024;
     private static final Charset DEFAULT_CHARSET = Charset.forName("EUC-KR");
 
-    /** Response body, turned into JSON by Spring (Jackson reads the getters). */
-    @Getter
-    @AllArgsConstructor
-    public static class ReceiveResponse {
-        private final String requestId;
-        private final int receivedItems;
-        private final int savedCount;
-        private final int rejectedCount;
-        private final List<SavedOrder> saved;
-        private final List<Rejection> rejected;
-    }
-
-    @Getter
-    @AllArgsConstructor
-    public static class SavedOrder {
-        private final String orderId;
-        private final String userId;
-        private final String itemId;
-    }
-
     private final OrderService orderService;
 
     @PostMapping("/orders")
@@ -61,9 +37,7 @@ public class OrderController {
         if (body.length > MAX_BODY_BYTES) {
             throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "Body larger than " + MAX_BODY_BYTES + " bytes");
         }
-        Result r = orderService.receive(decode(body, charsetOf(contentType)));
-        List<SavedOrder> saved = r.getSaved().stream().map(o -> new SavedOrder(o.getOrderId(), o.getUserId(), o.getItemId())).toList();
-        return new ReceiveResponse(r.getRequestId(), r.getReceivedItems(), saved.size(), r.getRejected().size(), saved, r.getRejected());
+        return orderService.receive(decode(body, charsetOf(contentType)));
     }
 
     /**
@@ -72,7 +46,8 @@ public class OrderController {
      */
     static String decode(byte[] body, Charset charset) {
         try {
-            return charset.newDecoder().decode(ByteBuffer.wrap(body)).toString();
+            String text = charset.newDecoder().decode(ByteBuffer.wrap(body)).toString();
+            return text.startsWith("\uFEFF") ? text.substring(1) : text; // drop a UTF-8 byte order mark
         } catch (CharacterCodingException e) {
             throw new IllegalArgumentException("Body is not valid " + charset.name() + ", set charset in Content-Type");
         }

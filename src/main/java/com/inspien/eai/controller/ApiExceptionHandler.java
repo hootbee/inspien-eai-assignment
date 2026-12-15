@@ -6,14 +6,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
  * Turns exceptions from any controller into {"error": "..."} JSON:
- *   400  bad input: malformed XML, unknown or wrong charset, missing body
+ *   400  bad input: malformed XML, unknown or wrong charset
  *   409  two order requests picked the same ORDER_ID at once; the later one was rolled back
  *   4xx  Spring MVC errors that carry their own status (405 wrong method, 413 too large, ...)
  *   500  anything else; details stay in the server log, not in the response
@@ -28,7 +27,7 @@ public class ApiExceptionHandler {
         private final String error;
     }
 
-    @ExceptionHandler({IllegalArgumentException.class, HttpMessageNotReadableException.class})
+    @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorBody> badRequest(Exception e) {
         return ResponseEntity.badRequest().body(new ErrorBody(e.getMessage()));
     }

@@ -26,7 +26,7 @@ import org.springframework.transaction.PlatformTransactionManager;
  * defaultCandidate = false: these beans are used only where asked for by name, so the shop DB stays
  * the default everywhere else, and Spring Boot still auto-configures it.
  */
-@Configuration(proxyBeanMethods = false)
+@Configuration
 @EnableJpaRepositories(basePackageClasses = ShipmentRepository.class,
         includeFilters = @Filter(type = FilterType.ASSIGNABLE_TYPE, classes = ShipmentRepository.class),
         entityManagerFactoryRef = "shipmentEntityManagerFactory",

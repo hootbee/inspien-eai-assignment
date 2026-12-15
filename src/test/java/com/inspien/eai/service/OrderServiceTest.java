@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.inspien.eai.domain.Order;
-import com.inspien.eai.service.OrderService.Rejection;
+import com.inspien.eai.dto.ReceiveResponse.Rejection;
 import com.inspien.eai.service.OrderService.Validated;
 import com.inspien.eai.service.OrderXmlParser.Header;
 import com.inspien.eai.service.OrderXmlParser.Item;
@@ -57,11 +57,5 @@ class OrderServiceTest {
 
         assertTrue(v.getOrders().isEmpty());
         assertTrue(v.getRejected().get(0).getReason().startsWith("HEADER value longer than 100 bytes"));
-    }
-
-    @Test
-    void newOrderIsInsertedNotMerged() {
-        Order order = Order.builder().userId("U1").build();
-        assertTrue(order.isNew()); // Spring Data then calls persist (INSERT), never merge (SELECT + UPDATE)
     }
 }

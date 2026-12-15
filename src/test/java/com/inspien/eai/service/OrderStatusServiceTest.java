@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.inspien.eai.domain.Order;
 import com.inspien.eai.domain.Shipment;
-import com.inspien.eai.service.OrderStatusService.OrderStatus;
 import org.junit.jupiter.api.Test;
 
 class OrderStatusServiceTest {
@@ -17,10 +16,10 @@ class OrderStatusServiceTest {
 
     @Test
     void stageShowsWhatIsStillMissing() {
-        assertEquals("COMPLETED", new OrderStatus(order("Y"), "f.xml", true, SHIPMENT).stage());
-        assertEquals("WAITING RECEIPT, SHIPMENT", new OrderStatus(order("N"), "f.xml", false, null).stage());
-        assertEquals("WAITING RECEIPT(unknown)", new OrderStatus(order("Y"), "f.xml", null, SHIPMENT).stage());
+        assertEquals("COMPLETED", OrderStatusService.stage(order("Y"), true, SHIPMENT));
+        assertEquals("WAITING RECEIPT, SHIPMENT", OrderStatusService.stage(order("N"), false, null));
+        assertEquals("WAITING RECEIPT(unknown)", OrderStatusService.stage(order("Y"), null, SHIPMENT));
         // shipment registered but the status update has not happened yet
-        assertEquals("WAITING STATUS_UPDATE", new OrderStatus(order("N"), "f.xml", true, SHIPMENT).stage());
+        assertEquals("WAITING STATUS_UPDATE", OrderStatusService.stage(order("N"), true, SHIPMENT));
     }
 }

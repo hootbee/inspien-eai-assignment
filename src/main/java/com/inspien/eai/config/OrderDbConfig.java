@@ -16,7 +16,7 @@ import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
  * Two DBs means repositories must say which one they use, so Spring Boot's automatic repository
  * scan is replaced by two explicit @EnableJpaRepositories: this one and ShipmentDbConfig's.
  */
-@Configuration(proxyBeanMethods = false)
+@Configuration
 @EnableJpaRepositories(basePackageClasses = OrderRepository.class,
         includeFilters = @Filter(type = FilterType.ASSIGNABLE_TYPE, classes = OrderRepository.class))
 public class OrderDbConfig {
