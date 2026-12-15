@@ -3,6 +3,9 @@ package com.inspien.eai.client;
 import java.io.ByteArrayInputStream;
 import java.io.Closeable;
 import java.io.IOException;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Set;
 import org.apache.commons.net.ftp.FTP;
 import org.apache.commons.net.ftp.FTPClient;
@@ -37,7 +40,8 @@ public class FtpUploader {
         FTPClient client = new FTPClient();
         client.setControlEncoding("UTF-8"); // Korean file names; the server advertises UTF8
         client.setConnectTimeout(TIMEOUT_MILLIS);
-        client.setDefaultTimeout(TIMEOUT_MILLIS);
+        client.setDefaultTimeout(TIMEOUT_MILLIS);                   // control connection (commands)
+        client.setDataTimeout(Duration.ofMillis(TIMEOUT_MILLIS)); // data connection (list, upload): no timeout by default
         Session session = new Session(client);
         try {
             client.connect(host, port);
@@ -73,7 +77,7 @@ public class FtpUploader {
             if (names == null) {
                 throw new IOException("FTP list failed: " + client.getReplyString().trim());
             }
-            return Set.of(names);
+            return new HashSet<>(Arrays.asList(names));
         }
 
         /** Fails when the server refuses, e.g. because the name already exists. */
@@ -85,13 +89,18 @@ public class FtpUploader {
 
         @Override
         public void close() {
+            if (!client.isConnected()) {
+                return;
+            }
             try {
-                if (client.isConnected()) {
-                    client.logout();
-                    client.disconnect();
-                }
+                client.logout();
             } catch (IOException ignored) {
-                // closing anyway; nothing useful to do
+                // connection may already be broken; disconnect below still frees the socket
+            }
+            try {
+                client.disconnect();
+            } catch (IOException ignored) {
+                // nothing more to free
             }
         }
     }

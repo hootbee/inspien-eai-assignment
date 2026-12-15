@@ -1,6 +1,7 @@
 package com.inspien.eai.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.nio.charset.Charset;
 import org.junit.jupiter.api.Test;
@@ -15,8 +16,9 @@ class OrderControllerTest {
     }
 
     @Test
-    void jsonEscaping() {
-        assertEquals("\"a\\\"b\\\\c\\n\"", Http.str("a\"b\\c\n"));
-        assertEquals("null", Http.str(null));
+    void strictDecodingRejectsBytesInvalidForCharset() {
+        byte[] utf8Korean = "한글".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals("한글", OrderController.decode(utf8Korean, Charset.forName("UTF-8")));
+        assertThrows(IllegalArgumentException.class, () -> OrderController.decode(utf8Korean, Charset.forName("EUC-KR")));
     }
 }

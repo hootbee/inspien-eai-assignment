@@ -11,6 +11,8 @@ import com.inspien.eai.service.OrderService.Result;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.util.StringJoiner;
 import java.util.logging.Level;
@@ -46,15 +48,27 @@ public class OrderController implements HttpHandler {
                 return;
             }
             Charset charset = charsetOf(exchange.getRequestHeaders().getFirst("Content-Type"));
-            Result result = orderService.receive(new String(body, charset));
+            Result result = orderService.receive(decode(body, charset));
             send(exchange, 200, toJson(result));
-        } catch (IllegalArgumentException e) { // malformed XML or unknown charset
+        } catch (IllegalArgumentException e) { // malformed XML, unknown charset or undecodable body
             send(exchange, 400, error(e.getMessage()));
         } catch (Exception e) {
             log.log(Level.SEVERE, "Order request failed", e);
             send(exchange, 500, error("Internal error, see server log"));
         } finally {
             exchange.close(); // not try-with-resources: it would close before the catch blocks reply
+        }
+    }
+
+    /**
+     * Strict decoding: bytes that are not valid in the charset are rejected (400) instead of
+     * silently becoming "?" characters, because garbled data saved to ORDER_TB cannot be deleted.
+     */
+    static String decode(byte[] body, Charset charset) {
+        try {
+            return charset.newDecoder().decode(ByteBuffer.wrap(body)).toString();
+        } catch (CharacterCodingException e) {
+            throw new IllegalArgumentException("Body is not valid " + charset.name() + ", set charset in Content-Type");
         }
     }
 
