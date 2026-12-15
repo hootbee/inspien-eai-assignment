@@ -16,7 +16,7 @@ class ReceiptServiceTest {
 
     @Test
     void fileNameHasApplicantNameAndOrderId() {
-        ReceiptService service = new ReceiptService(null, null, null, "이준형");
+        ReceiptService service = new ReceiptService(null, null, "이준형");
         assertEquals("이준형_A001.xml", service.fileName(order));
     }
 

@@ -1,33 +1,38 @@
 package com.inspien.eai.controller;
 
-import static com.inspien.eai.controller.Http.error;
-import static com.inspien.eai.controller.Http.send;
-import static com.inspien.eai.controller.Http.str;
-
-import com.inspien.eai.domain.Order;
-import com.inspien.eai.service.OrderService;
 import com.inspien.eai.service.OrderService.Rejection;
 import com.inspien.eai.service.OrderService.Result;
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpHandler;
+import com.inspien.eai.service.OrderService;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
-import java.util.StringJoiner;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Interface 1 entry point: POST /orders with the order XML as body.
- * Body charset comes from Content-Type (charset=...), default EUC-KR as the assignment specifies.
- * Responds with JSON: 200 (with saved/rejected lists), 400 bad input, 405, 413, 500.
+ *
+ * The body is read as a raw stream and decoded here, not by Spring: the charset comes from
+ * Content-Type (charset=...), default EUC-KR as the assignment specifies, and decoding is strict.
+ * Errors become JSON through ApiExceptionHandler: 400 bad input, 405, 413, 500.
  */
-public class OrderController implements HttpHandler {
+@RestController
+public class OrderController {
 
-    private static final Logger log = Logger.getLogger(OrderController.class.getSimpleName());
     private static final int MAX_BODY_BYTES = 5 * 1024 * 1024;
     private static final Charset DEFAULT_CHARSET = Charset.forName("EUC-KR");
+
+    /** Response body, turned into JSON by Spring (Jackson). */
+    public record ReceiveResponse(String requestId, int receivedItems, int savedCount, int rejectedCount,
+                                  List<SavedOrder> saved, List<Rejection> rejected) {}
+
+    public record SavedOrder(String orderId, String userId, String itemId) {}
 
     private final OrderService orderService;
 
@@ -35,29 +40,16 @@ public class OrderController implements HttpHandler {
         this.orderService = orderService;
     }
 
-    @Override
-    public void handle(HttpExchange exchange) throws IOException {
-        try {
-            if (!"POST".equals(exchange.getRequestMethod())) {
-                send(exchange, 405, error("Only POST is allowed"));
-                return;
-            }
-            byte[] body = exchange.getRequestBody().readNBytes(MAX_BODY_BYTES + 1);
-            if (body.length > MAX_BODY_BYTES) {
-                send(exchange, 413, error("Body larger than " + MAX_BODY_BYTES + " bytes"));
-                return;
-            }
-            Charset charset = charsetOf(exchange.getRequestHeaders().getFirst("Content-Type"));
-            Result result = orderService.receive(decode(body, charset));
-            send(exchange, 200, toJson(result));
-        } catch (IllegalArgumentException e) { // malformed XML, unknown charset or undecodable body
-            send(exchange, 400, error(e.getMessage()));
-        } catch (Exception e) {
-            log.log(Level.SEVERE, "Order request failed", e);
-            send(exchange, 500, error("Internal error, see server log"));
-        } finally {
-            exchange.close(); // not try-with-resources: it would close before the catch blocks reply
+    @PostMapping("/orders")
+    public ReceiveResponse receive(InputStream bodyStream,
+                                   @RequestHeader(value = "Content-Type", required = false) String contentType) throws IOException {
+        byte[] body = bodyStream.readNBytes(MAX_BODY_BYTES + 1); // never read more than the limit into memory
+        if (body.length > MAX_BODY_BYTES) {
+            throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "Body larger than " + MAX_BODY_BYTES + " bytes");
         }
+        Result r = orderService.receive(decode(body, charsetOf(contentType)));
+        List<SavedOrder> saved = r.saved().stream().map(o -> new SavedOrder(o.orderId(), o.userId(), o.itemId())).toList();
+        return new ReceiveResponse(r.requestId(), r.receivedItems(), saved.size(), r.rejected().size(), saved, r.rejected());
     }
 
     /**
@@ -72,32 +64,21 @@ public class OrderController implements HttpHandler {
         }
     }
 
+    /** "application/xml; charset=UTF-8" -> UTF-8. No charset -> EUC-KR. Unknown charset -> IllegalArgumentException (400). */
     static Charset charsetOf(String contentType) {
         if (contentType != null) {
             for (String part : contentType.split(";")) {
                 String p = part.trim();
                 if (p.toLowerCase().startsWith("charset=")) {
-                    return Charset.forName(p.substring(8).replace("\"", "").trim());
+                    String name = p.substring(8).replace("\"", "").trim();
+                    try {
+                        return Charset.forName(name);
+                    } catch (IllegalArgumentException e) { // unknown or illegal charset name
+                        throw new IllegalArgumentException("Unsupported charset: " + name);
+                    }
                 }
             }
         }
         return DEFAULT_CHARSET;
-    }
-
-    static String toJson(Result r) {
-        StringJoiner saved = new StringJoiner(",", "[", "]");
-        for (Order o : r.saved()) {
-            saved.add("{\"orderId\":" + str(o.orderId()) + ",\"userId\":" + str(o.userId()) + ",\"itemId\":" + str(o.itemId()) + "}");
-        }
-        StringJoiner rejected = new StringJoiner(",", "[", "]");
-        for (Rejection x : r.rejected()) {
-            rejected.add("{\"userId\":" + str(x.userId()) + ",\"itemId\":" + str(x.itemId()) + ",\"reason\":" + str(x.reason()) + "}");
-        }
-        return "{\"requestId\":" + str(r.requestId())
-                + ",\"receivedItems\":" + r.receivedItems()
-                + ",\"savedCount\":" + r.saved().size()
-                + ",\"rejectedCount\":" + r.rejected().size()
-                + ",\"saved\":" + saved
-                + ",\"rejected\":" + rejected + "}";
     }
 }

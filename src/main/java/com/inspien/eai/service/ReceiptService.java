@@ -2,17 +2,19 @@ package com.inspien.eai.service;
 
 import com.inspien.eai.client.FtpUploader;
 import com.inspien.eai.domain.Order;
-import com.inspien.eai.repository.Database;
 import com.inspien.eai.repository.OrderRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.sql.Connection;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Set;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
 
 /**
  * Interface 2: one receipt XML file per order, uploaded to the accounting FTP server.
@@ -24,62 +26,57 @@ import java.util.logging.Logger;
  * ({applicant name}_{ORDER_ID}.xml), so an order whose file is already listed is skipped.
  * That keeps the job safe to repeat without needing a status column or overwrite rights.
  */
+@Service
 public class ReceiptService {
 
-    private static final Logger log = Logger.getLogger(ReceiptService.class.getSimpleName());
+    private static final Logger log = LoggerFactory.getLogger(ReceiptService.class);
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    private final Database orderDb;
     private final OrderRepository orderRepository;
     private final FtpUploader ftpUploader;
     private final String applicantName;
 
-    public ReceiptService(Database orderDb, OrderRepository orderRepository, FtpUploader ftpUploader, String applicantName) {
-        this.orderDb = orderDb;
+    public ReceiptService(OrderRepository orderRepository, FtpUploader ftpUploader,
+                          @Value("${applicant.name}") String applicantName) {
         this.orderRepository = orderRepository;
         this.ftpUploader = ftpUploader;
         this.applicantName = applicantName;
     }
 
     /**
-     * Uploads receipts for every order that has none on the server yet. Background job:
-     * never throws, because an uncaught exception would silently stop a scheduled task.
+     * Uploads receipts for every order that has none on the server yet.
+     * Right at startup, then receipt.interval.seconds after each run ends. If a run throws,
+     * Spring logs the error (into error.log) and still runs the job again next time.
      */
     // ponytail: reads all orders and lists the whole directory each run; fine for hundreds of files,
     // track sent receipts in the DB if this grows to many thousands.
-    public void uploadMissing() {
-        try {
-            List<Order> orders;
-            try (Connection conn = orderDb.open()) {
-                orders = orderRepository.findAll(conn);
-            }
-            try (FtpUploader.Session ftp = ftpUploader.open()) {
-                Set<String> existing = ftp.listFileNames();
-                int uploaded = 0;
-                int failed = 0;
-                for (Order order : orders) {
-                    String fileName = fileName(order);
-                    if (existing.contains(fileName)) {
-                        continue;
-                    }
-                    try {
-                        ftp.upload(fileName, render(order, LocalDateTime.now()));
-                        uploaded++;
-                        log.info("RECEIPT " + order.orderId() + " uploaded as " + fileName);
-                    } catch (IOException e) {
-                        failed++;
-                        // ponytail: a transfer cut midway can leave a partial file that this account cannot
-                        // overwrite or delete, and the next run would skip it because the name is listed.
-                        log.warning("RECEIPT " + order.orderId() + " upload failed, retry next run"
-                                + " (if a partial " + fileName + " exists on FTP, check it manually): " + e.getMessage());
-                    }
+    @Scheduled(initialDelay = 0, fixedDelayString = "${receipt.interval.seconds}", timeUnit = TimeUnit.SECONDS)
+    public void uploadMissing() throws IOException {
+        List<Order> orders = orderRepository.findAll();
+        try (FtpUploader.Session ftp = ftpUploader.open()) {
+            Set<String> existing = ftp.listFileNames();
+            int uploaded = 0;
+            int failed = 0;
+            for (Order order : orders) {
+                String fileName = fileName(order);
+                if (existing.contains(fileName)) {
+                    continue;
                 }
-                if (uploaded + failed > 0) {
-                    log.info("Receipt run: uploaded " + uploaded + ", failed " + failed);
+                try {
+                    ftp.upload(fileName, render(order, LocalDateTime.now()));
+                    uploaded++;
+                    log.info("RECEIPT {} uploaded as {}", order.orderId(), fileName);
+                } catch (IOException e) {
+                    failed++;
+                    // ponytail: a transfer cut midway can leave a partial file that this account cannot
+                    // overwrite or delete, and the next run would skip it because the name is listed.
+                    log.warn("RECEIPT {} upload failed, retry next run (if a partial {} exists on FTP, check it manually): {}",
+                            order.orderId(), fileName, e.getMessage());
                 }
             }
-        } catch (Exception e) {
-            log.log(Level.WARNING, "Receipt run aborted, retry next run", e);
+            if (uploaded + failed > 0) {
+                log.info("Receipt run: uploaded {}, failed {}", uploaded, failed);
+            }
         }
     }
 

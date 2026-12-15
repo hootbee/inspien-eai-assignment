@@ -13,6 +13,7 @@ class OrderControllerTest {
         assertEquals(Charset.forName("EUC-KR"), OrderController.charsetOf(null));
         assertEquals(Charset.forName("EUC-KR"), OrderController.charsetOf("application/xml"));
         assertEquals(Charset.forName("UTF-8"), OrderController.charsetOf("application/xml; charset=\"utf-8\""));
+        assertThrows(IllegalArgumentException.class, () -> OrderController.charsetOf("application/xml; charset=NOPE"));
     }
 
     @Test

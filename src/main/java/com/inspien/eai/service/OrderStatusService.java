@@ -3,12 +3,9 @@ package com.inspien.eai.service;
 import com.inspien.eai.client.FtpUploader;
 import com.inspien.eai.domain.Order;
 import com.inspien.eai.domain.Shipment;
-import com.inspien.eai.repository.Database;
 import com.inspien.eai.repository.OrderRepository;
 import com.inspien.eai.repository.ShipmentRepository;
 import java.io.IOException;
-import java.sql.Connection;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +13,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
 
 /**
  * Requirement 4: "which order got how far". Builds each order's progress live from the
@@ -24,6 +22,7 @@ import java.util.stream.Collectors;
  *
  * What went wrong (rejected items, failed uploads, aborted runs) is in logs/error.log.
  */
+@Service
 public class OrderStatusService {
 
     /** One order's progress. receiptUploaded is null when the FTP server could not be reached. */
@@ -54,17 +53,13 @@ public class OrderStatusService {
         }
     }
 
-    private final Database orderDb;
-    private final Database shipmentDb;
     private final OrderRepository orderRepository;
     private final ShipmentRepository shipmentRepository;
     private final FtpUploader ftpUploader;
     private final ReceiptService receiptService;
 
-    public OrderStatusService(Database orderDb, Database shipmentDb, OrderRepository orderRepository,
-                              ShipmentRepository shipmentRepository, FtpUploader ftpUploader, ReceiptService receiptService) {
-        this.orderDb = orderDb;
-        this.shipmentDb = shipmentDb;
+    public OrderStatusService(OrderRepository orderRepository, ShipmentRepository shipmentRepository,
+                              FtpUploader ftpUploader, ReceiptService receiptService) {
         this.orderRepository = orderRepository;
         this.shipmentRepository = shipmentRepository;
         this.ftpUploader = ftpUploader;
@@ -73,19 +68,13 @@ public class OrderStatusService {
 
     /** @param orderId one order, or null for all */
     // ponytail: reads every order, shipment and FTP name per call; fine for hundreds, add paging if it grows
-    public Report report(String orderId) throws SQLException {
-        List<Order> orders;
-        try (Connection conn = orderDb.open()) {
-            orders = orderRepository.findAll(conn);
-        }
+    public Report report(String orderId) {
+        List<Order> orders = orderRepository.findAll();
         if (orderId != null) {
             orders = orders.stream().filter(o -> o.orderId().equals(orderId)).toList();
         }
-        Map<String, Shipment> shipmentByOrder;
-        try (Connection conn = shipmentDb.open()) {
-            shipmentByOrder = shipmentRepository.findAll(conn).stream()
-                    .collect(Collectors.toMap(Shipment::orderId, Function.identity(), (a, b) -> a));
-        }
+        Map<String, Shipment> shipmentByOrder = shipmentRepository.findAll().stream()
+                .collect(Collectors.toMap(Shipment::orderId, Function.identity(), (a, b) -> a));
         Set<String> ftpFiles = null;
         String ftpError = null;
         try (FtpUploader.Session ftp = ftpUploader.open()) {

@@ -7,6 +7,7 @@ import java.util.List;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
+import org.springframework.stereotype.Component;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
@@ -21,6 +22,7 @@ import org.xml.sax.helpers.DefaultHandler;
  * so it is wrapped in a ROOT element before parsing. Validation and joining are
  * left to OrderService: this class only reads the structure.
  */
+@Component
 public class OrderXmlParser {
 
     public record Header(String userId, String name, String address) {}

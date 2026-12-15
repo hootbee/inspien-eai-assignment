@@ -1,14 +1,11 @@
 package com.inspien.eai.service;
 
 import com.inspien.eai.domain.Order;
-import com.inspien.eai.repository.Database;
 import com.inspien.eai.repository.OrderRepository;
 import com.inspien.eai.service.OrderXmlParser.Header;
 import com.inspien.eai.service.OrderXmlParser.Item;
 import com.inspien.eai.service.OrderXmlParser.Parsed;
 import java.nio.charset.StandardCharsets;
-import java.sql.Connection;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -16,7 +13,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.logging.Logger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Interface 1 business logic: order XML -> validated orders -> ORDER_TB.
@@ -24,9 +24,10 @@ import java.util.logging.Logger;
  * Partial processing: valid orders are saved, invalid ones are rejected with a reason
  * (logged and returned to the caller). Bad data never reaches ORDER_TB.
  */
+@Service
 public class OrderService {
 
-    private static final Logger log = Logger.getLogger(OrderService.class.getSimpleName());
+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
     private static final int MAX_BYTES = 100; // every column is VARCHAR2(100 BYTE), DB charset AL32UTF8
 
     /** An ITEM (or HEADER) that was not saved, and why. itemId is null for HEADER problems. */
@@ -37,51 +38,54 @@ public class OrderService {
     /** Outcome of validation: orders still without ORDER_ID, plus rejections. */
     record Validated(List<Order> orders, List<Rejection> rejected) {}
 
-    private final Database database;
     private final OrderRepository orderRepository;
     private final OrderXmlParser parser;
+    private final TransactionTemplate transaction; // shop DB, auto-configured by Spring Boot
 
-    public OrderService(Database database, OrderRepository orderRepository, OrderXmlParser parser) {
-        this.database = database;
+    public OrderService(OrderRepository orderRepository, OrderXmlParser parser, TransactionTemplate transaction) {
         this.orderRepository = orderRepository;
         this.parser = parser;
+        this.transaction = transaction;
     }
 
-    // ponytail: the JDK HttpServer handles requests one at a time, so MAX(ORDER_ID)+1 cannot race.
-    // Add a lock (or a DB sequence) if requests ever run in parallel.
-    public Result receive(String xml) throws SQLException {
+    /**
+     * synchronized: Tomcat handles requests on many threads, and ORDER_ID is MAX + 1, so two requests
+     * at once could pick the same ID. The lock must cover the commit, which is why the transaction is
+     * started inside this method with TransactionTemplate: with @Transactional the commit would happen
+     * in the proxy after the lock is already released.
+     */
+    // ponytail: one lock per app instance; use a DB sequence if the app ever runs on several servers
+    public synchronized Result receive(String xml) {
         String requestId = UUID.randomUUID().toString().substring(0, 8);
         Parsed parsed = parser.parse(xml);
-        log.info("[" + requestId + "] received " + parsed.headers().size() + " HEADER, " + parsed.items().size() + " ITEM");
+        log.info("[{}] received {} HEADER, {} ITEM", requestId, parsed.headers().size(), parsed.items().size());
 
-        List<Order> saved = new ArrayList<>();
-        Validated validated;
-        try (Connection conn = database.open()) {
-            conn.setAutoCommit(false);
-            try {
-                validated = validate(parsed, orderRepository.findUserItemKeys(conn));
-                String lastId = orderRepository.findMaxOrderId(conn);
+        Validated result;
+        try {
+            result = transaction.execute(status -> {
+                Validated validated = validate(parsed, orderRepository.findUserItemKeys());
+                List<Order> withIds = new ArrayList<>();
+                String lastId = orderRepository.findMaxOrderId();
                 for (Order order : validated.orders()) {
                     lastId = IdGenerator.next(lastId);
-                    saved.add(order.withOrderId(lastId));
+                    withIds.add(order.withOrderId(lastId));
                 }
-                orderRepository.insertAll(conn, saved);
-                conn.commit();
-            } catch (SQLException | RuntimeException e) {
-                conn.rollback(); // all or nothing at DB level; validation rejects are handled above
-                log.severe("[" + requestId + "] DB error, rolled back: " + e.getMessage());
-                throw e;
-            }
+                orderRepository.insertAll(withIds);
+                return new Validated(withIds, validated.rejected());
+            }); // commit on return, rollback on any exception: all or nothing at DB level
+        } catch (RuntimeException e) {
+            log.error("[{}] DB error, rolled back: {}", requestId, e.getMessage());
+            throw e;
         }
 
-        for (Order o : saved) {
-            log.info("[" + requestId + "] ORDER " + o.orderId() + " saved (user=" + o.userId() + ", item=" + o.itemId() + ")");
+        for (Order o : result.orders()) {
+            log.info("[{}] ORDER {} saved (user={}, item={})", requestId, o.orderId(), o.userId(), o.itemId());
         }
-        for (Rejection r : validated.rejected()) {
-            log.warning("[" + requestId + "] REJECTED user=" + r.userId() + ", item=" + r.itemId() + ": " + r.reason());
+        for (Rejection r : result.rejected()) {
+            log.warn("[{}] REJECTED user={}, item={}: {}", requestId, r.userId(), r.itemId(), r.reason());
         }
-        log.info("[" + requestId + "] done: saved " + saved.size() + ", rejected " + validated.rejected().size());
-        return new Result(requestId, parsed.items().size(), saved, validated.rejected());
+        log.info("[{}] done: saved {}, rejected {}", requestId, result.orders().size(), result.rejected().size());
+        return new Result(requestId, parsed.items().size(), result.orders(), result.rejected());
     }
 
     /** Joins each ITEM to its HEADER by USER_ID and checks the data. Pure function, unit-tested. */

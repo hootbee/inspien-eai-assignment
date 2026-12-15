@@ -1,6 +1,6 @@
 # Inspien EAI Assignment
 
-Plain Java 21 + Maven. Connects an online shop's orders to accounting (FTP receipts) and shipping (DB), EAI style.
+Java 21 + Spring Boot 4 + Maven. Connects an online shop's orders to accounting (FTP receipts) and shipping (DB), EAI style.
 
 | # | Interface | Flow |
 |---|-----------|------|
@@ -11,12 +11,12 @@ Plain Java 21 + Maven. Connects an online shop's orders to accounting (FTP recei
 
 ## Package layout
 
-Controller -> Service -> Repository, like Spring MVC, but wired by hand in `Main` (no framework).
+Controller -> Service -> Repository (Spring MVC, JdbcTemplate, @Scheduled).
 
 ```
 com.inspien.eai
-├── Main          entry point, manual constructor injection, schedules background jobs
-├── Config        reads config.properties
+├── EaiApplication  entry point (@SpringBootApplication, @EnableScheduling)
+├── config/       carrier DB connection (second DataSource)
 ├── setup/        step 0: call recruiting API, decrypt connection info
 ├── controller/   HTTP endpoints (POST /orders, GET /orders/status)
 ├── service/      business logic per interface
@@ -30,7 +30,7 @@ com.inspien.eai
 ```bash
 cp config.properties.example config.properties   # fill in API and applicant values
 mvn package
-java -cp target/eai-assignment.jar com.inspien.eai.setup.Setup   # once; copy decrypted values into config.properties
+java -jar target/eai-assignment.jar setup   # once; copy decrypted values into config.properties
 java -jar target/eai-assignment.jar
 ```
 

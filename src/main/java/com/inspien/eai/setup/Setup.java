@@ -1,6 +1,6 @@
 package com.inspien.eai.setup;
 
-import com.inspien.eai.Config;
+import java.io.Reader;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
+import java.util.Properties;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -18,23 +19,27 @@ import java.util.regex.Pattern;
  * and decodes SAMPLE_DATA. Results go to setup-output/ (git-ignored) so you can
  * copy the values into config.properties.
  *
- * Run: java -cp target/eai-assignment.jar com.inspien.eai.setup.Setup
+ * Run: java -jar target/eai-assignment.jar setup
+ * Plain Java on purpose: it runs once, before the app has its connection info.
  */
 public class Setup {
 
     private static final String[] CONN_FIELDS = {"ORDER_TB_CONN", "SHIPMENT_TB_CONN", "FTP_CONN"};
 
     public static void main(String[] args) throws Exception {
-        Config config = Config.load();
-        String phone = config.get("applicant.phone");
+        Properties config = new Properties();
+        try (Reader reader = Files.newBufferedReader(Path.of("config.properties"), StandardCharsets.UTF_8)) {
+            config.load(reader); // UTF-8 so the Korean name is read correctly
+        }
+        String phone = config.getProperty("applicant.phone");
 
         String requestBody = """
                 {"NAME":"%s","PHONE_NUMBER":"%s","E_MAIL":"%s"}"""
-                .formatted(config.get("applicant.name"), phone, config.get("applicant.email"));
+                .formatted(config.getProperty("applicant.name"), phone, config.getProperty("applicant.email"));
         String basicAuth = Base64.getEncoder().encodeToString(
-                (config.get("api.username") + ":" + config.get("api.password")).getBytes(StandardCharsets.UTF_8));
+                (config.getProperty("api.username") + ":" + config.getProperty("api.password")).getBytes(StandardCharsets.UTF_8));
 
-        HttpRequest request = HttpRequest.newBuilder(URI.create(config.get("api.url")))
+        HttpRequest request = HttpRequest.newBuilder(URI.create(config.getProperty("api.url")))
                 .header("Content-Type", "application/json; charset=UTF-8")
                 .header("Authorization", "Basic " + basicAuth)
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody, StandardCharsets.UTF_8))

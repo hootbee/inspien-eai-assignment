@@ -10,6 +10,8 @@ import java.util.Set;
 import org.apache.commons.net.ftp.FTP;
 import org.apache.commons.net.ftp.FTPClient;
 import org.apache.commons.net.ftp.FTPReply;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
 
 /**
  * Transport to the accounting FTP server (commons-net). The account may only list
@@ -18,6 +20,7 @@ import org.apache.commons.net.ftp.FTPReply;
  * Usage: try (FtpUploader.Session s = uploader.open()) { s.listFileNames(); s.upload(...); }
  * One session = one connection, reused for a whole batch of files.
  */
+@Component
 public class FtpUploader {
 
     private static final int TIMEOUT_MILLIS = 15_000;
@@ -28,7 +31,9 @@ public class FtpUploader {
     private final String password;
     private final String directory;
 
-    public FtpUploader(String host, int port, String user, String password, String directory) {
+    public FtpUploader(@Value("${ftp.host}") String host, @Value("${ftp.port}") int port,
+                       @Value("${ftp.user}") String user, @Value("${ftp.password}") String password,
+                       @Value("${ftp.dir}") String directory) {
         this.host = host;
         this.port = port;
         this.user = user;
