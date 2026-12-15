@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 class ShipmentServiceTest {
 
     private static Order order(String id, String address) {
-        return new Order(id, "USER01", "ITEM" + id, "김철수", address, "펜", "1000", null);
+        return new Order(id, "USER01", "ITEM" + id, "김철수", address, "펜", "1000", "N", null);
     }
 
     @Test
@@ -22,8 +22,8 @@ class ShipmentServiceTest {
                 "A009");
 
         assertEquals(List.of(
-                new Shipment("A010", "A001", "ITEMA001", "강남구"),
-                new Shipment("A011", "A003", "ITEMA003", "용산구")), plan);
+                new Shipment("A010", "A001", "ITEMA001", "강남구", null),
+                new Shipment("A011", "A003", "ITEMA003", "용산구", null)), plan);
     }
 
     @Test

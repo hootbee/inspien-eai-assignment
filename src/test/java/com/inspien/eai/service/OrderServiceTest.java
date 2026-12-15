@@ -28,7 +28,7 @@ class OrderServiceTest {
 
         Validated v = OrderService.validate(parsed, Set.of("USER01|ITEM07"));
 
-        assertEquals(List.of(new Order(null, "USER01", "ITEM15", "김철수", "강남구", "청바지", "33000", null)), v.orders());
+        assertEquals(List.of(new Order(null, "USER01", "ITEM15", "김철수", "강남구", "청바지", "33000", null, null)), v.orders());
         List<String> reasons = v.rejected().stream().map(Rejection::reason).toList();
         assertEquals(5, reasons.size());
         assertTrue(reasons.contains("no HEADER for USER_ID, NAME and ADDRESS unknown"));

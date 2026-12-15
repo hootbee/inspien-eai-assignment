@@ -71,7 +71,7 @@ public class OrderRepository {
     private List<Order> find(Connection conn, String extraCondition, String param) throws SQLException {
         List<Order> orders = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT ORDER_ID, USER_ID, ITEM_ID, NAME, ADDRESS, ITEM_NAME, PRICE, CREATE_TIME"
+                "SELECT ORDER_ID, USER_ID, ITEM_ID, NAME, ADDRESS, ITEM_NAME, PRICE, STATUS, CREATE_TIME"
                         + " FROM ORDER_TB WHERE APPLICANT_KEY = ?" + extraCondition + " ORDER BY ORDER_ID")) {
             ps.setString(1, applicantKey);
             if (param != null) {
@@ -79,9 +79,9 @@ public class OrderRepository {
             }
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    Timestamp created = rs.getTimestamp(8);
+                    Timestamp created = rs.getTimestamp(9);
                     orders.add(new Order(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
-                            rs.getString(5), rs.getString(6), rs.getString(7),
+                            rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8),
                             created == null ? null : created.toLocalDateTime()));
                 }
             }

@@ -7,6 +7,7 @@ Plain Java 21 + Maven. Connects an online shop's orders to accounting (FTP recei
 | 1 | Order receive | REST (order XML, EUC-KR) -> ORDER_TB |
 | 2 | Receipt | order -> receipt file -> FTP |
 | 3 | Shipment | scheduled ORDER_TB -> SHIPMENT_TB, STATUS update |
+| 4 | Tracking | `GET /orders/status[?orderId=A001]` per-order stage, `logs/error.log` for failures |
 
 ## Package layout
 

@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 class ReceiptServiceTest {
 
     private final Order order = new Order("A001", "USER09", "ITEM45", "한지민", "서울특별시 성동구",
-            "<선글라스> & 케이스", "95000", LocalDateTime.of(2026, 12, 14, 20, 53, 48));
+            "<선글라스> & 케이스", "95000", "N", LocalDateTime.of(2026, 12, 14, 20, 53, 48));
 
     @Test
     void fileNameHasApplicantNameAndOrderId() {

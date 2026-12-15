@@ -117,7 +117,7 @@ public class OrderService {
             if (problem != null) {
                 rejected.add(new Rejection(i.userId(), i.itemId(), problem));
             } else {
-                orders.add(new Order(null, i.userId(), i.itemId(), h.name(), h.address(), i.itemName(), i.price(), null));
+                orders.add(new Order(null, i.userId(), i.itemId(), h.name(), h.address(), i.itemName(), i.price(), null, null));
             }
         }
 

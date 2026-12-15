@@ -5,6 +5,8 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -46,6 +48,24 @@ public class ShipmentRepository {
             }
         }
         return ids;
+    }
+
+    /** All shipments of this applicant, oldest first. */
+    public List<Shipment> findAll(Connection conn) throws SQLException {
+        List<Shipment> shipments = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT SHIPMENT_ID, ORDER_ID, ITEM_ID, ADDRESS, CREATE_DATE FROM SHIPMENT_TB"
+                        + " WHERE APPLICANT_KEY = ? ORDER BY SHIPMENT_ID")) {
+            ps.setString(1, applicantKey);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Timestamp created = rs.getTimestamp(5);
+                    shipments.add(new Shipment(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                            created == null ? null : created.toLocalDateTime()));
+                }
+            }
+        }
+        return shipments;
     }
 
     public void insertAll(Connection conn, List<Shipment> shipments) throws SQLException {

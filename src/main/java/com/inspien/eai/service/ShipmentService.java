@@ -98,7 +98,7 @@ public class ShipmentService {
                 continue;
             }
             lastId = IdGenerator.next(lastId);
-            shipments.add(new Shipment(lastId, o.orderId(), o.itemId(), o.address()));
+            shipments.add(new Shipment(lastId, o.orderId(), o.itemId(), o.address(), null));
         }
         return shipments;
     }

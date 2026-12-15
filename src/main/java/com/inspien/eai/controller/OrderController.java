@@ -1,5 +1,9 @@
 package com.inspien.eai.controller;
 
+import static com.inspien.eai.controller.Http.error;
+import static com.inspien.eai.controller.Http.send;
+import static com.inspien.eai.controller.Http.str;
+
 import com.inspien.eai.domain.Order;
 import com.inspien.eai.service.OrderService;
 import com.inspien.eai.service.OrderService.Rejection;
@@ -7,9 +11,7 @@ import com.inspien.eai.service.OrderService.Result;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
 import java.util.StringJoiner;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -68,16 +70,6 @@ public class OrderController implements HttpHandler {
         return DEFAULT_CHARSET;
     }
 
-    private static void send(HttpExchange exchange, int status, String json) throws IOException {
-        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=UTF-8");
-        exchange.sendResponseHeaders(status, bytes.length);
-        try (OutputStream os = exchange.getResponseBody()) {
-            os.write(bytes);
-        }
-    }
-
-    // Small fixed shapes, so JSON is built by hand instead of adding a library.
     static String toJson(Result r) {
         StringJoiner saved = new StringJoiner(",", "[", "]");
         for (Order o : r.saved()) {
@@ -93,34 +85,5 @@ public class OrderController implements HttpHandler {
                 + ",\"rejectedCount\":" + r.rejected().size()
                 + ",\"saved\":" + saved
                 + ",\"rejected\":" + rejected + "}";
-    }
-
-    private static String error(String message) {
-        return "{\"error\":" + str(message) + "}";
-    }
-
-    /** JSON string literal with escaping, or null. */
-    static String str(String s) {
-        if (s == null) {
-            return "null";
-        }
-        StringBuilder sb = new StringBuilder("\"");
-        for (char c : s.toCharArray()) {
-            switch (c) {
-                case '"' -> sb.append("\\\"");
-                case '\\' -> sb.append("\\\\");
-                case '\n' -> sb.append("\\n");
-                case '\r' -> sb.append("\\r");
-                case '\t' -> sb.append("\\t");
-                default -> {
-                    if (c < 0x20) {
-                        sb.append(String.format("\\u%04x", (int) c));
-                    } else {
-                        sb.append(c);
-                    }
-                }
-            }
-        }
-        return sb.append('"').toString();
     }
 }
