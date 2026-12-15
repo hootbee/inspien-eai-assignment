@@ -10,10 +10,10 @@ import org.junit.jupiter.api.Test;
 class OrderStatusServiceTest {
 
     private static Order order(String status) {
-        return new Order("A001", "USER01", "ITEM01", "김철수", "강남구", "펜", "1000", status, null);
+        return Order.builder().orderId("A001").userId("USER01").itemId("ITEM01").status(status).build();
     }
 
-    private static final Shipment SHIPMENT = new Shipment("A001", "A001", "ITEM01", "강남구", null);
+    private static final Shipment SHIPMENT = Shipment.builder().shipmentId("A001").orderId("A001").build();
 
     @Test
     void stageShowsWhatIsStillMissing() {

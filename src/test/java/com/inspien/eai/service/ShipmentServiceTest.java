@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 class ShipmentServiceTest {
 
     private static Order order(String id, String address) {
-        return new Order(id, "USER01", "ITEM" + id, "김철수", address, "펜", "1000", "N", null);
+        return Order.builder().orderId(id).userId("USER01").itemId("ITEM" + id).address(address).status("N").build();
     }
 
     @Test
@@ -19,15 +19,23 @@ class ShipmentServiceTest {
         List<Shipment> plan = ShipmentService.plan(
                 List.of(order("A001", "강남구"), order("A002", "마포구"), order("A003", "용산구")),
                 Set.of("A002"), // already shipped in an earlier run that failed before the status update
-                "A009");
+                "A009", "LJH00033");
 
-        assertEquals(List.of(
-                new Shipment("A010", "A001", "ITEMA001", "강남구", null),
-                new Shipment("A011", "A003", "ITEMA003", "용산구", null)), plan);
+        assertEquals(2, plan.size());
+        assertShipment(plan.get(0), "A010", "A001", "ITEMA001", "강남구");
+        assertShipment(plan.get(1), "A011", "A003", "ITEMA003", "용산구");
     }
 
     @Test
     void firstShipmentStartsAtA001() {
-        assertEquals("A001", ShipmentService.plan(List.of(order("A001", "강남구")), Set.of(), null).get(0).shipmentId());
+        assertEquals("A001", ShipmentService.plan(List.of(order("A001", "강남구")), Set.of(), null, "LJH00033").get(0).getShipmentId());
+    }
+
+    private static void assertShipment(Shipment s, String shipmentId, String orderId, String itemId, String address) {
+        assertEquals(shipmentId, s.getShipmentId());
+        assertEquals("LJH00033", s.getApplicantKey());
+        assertEquals(orderId, s.getOrderId());
+        assertEquals(itemId, s.getItemId());
+        assertEquals(address, s.getAddress());
     }
 }

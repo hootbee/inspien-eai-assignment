@@ -1,6 +1,7 @@
 package com.inspien.eai.service;
 
 import com.inspien.eai.client.FtpUploader;
+import com.inspien.eai.config.ApplicantProperties;
 import com.inspien.eai.domain.Order;
 import com.inspien.eai.repository.OrderRepository;
 import java.io.IOException;
@@ -10,9 +11,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -26,22 +26,16 @@ import org.springframework.stereotype.Service;
  * ({applicant name}_{ORDER_ID}.xml), so an order whose file is already listed is skipped.
  * That keeps the job safe to repeat without needing a status column or overwrite rights.
  */
+@Slf4j
 @Service
+@RequiredArgsConstructor
 public class ReceiptService {
 
-    private static final Logger log = LoggerFactory.getLogger(ReceiptService.class);
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final OrderRepository orderRepository;
     private final FtpUploader ftpUploader;
-    private final String applicantName;
-
-    public ReceiptService(OrderRepository orderRepository, FtpUploader ftpUploader,
-                          @Value("${applicant.name}") String applicantName) {
-        this.orderRepository = orderRepository;
-        this.ftpUploader = ftpUploader;
-        this.applicantName = applicantName;
-    }
+    private final ApplicantProperties applicant;
 
     /**
      * Uploads receipts for every order that has none on the server yet.
@@ -52,7 +46,7 @@ public class ReceiptService {
     // track sent receipts in the DB if this grows to many thousands.
     @Scheduled(initialDelay = 0, fixedDelayString = "${receipt.interval.seconds}", timeUnit = TimeUnit.SECONDS)
     public void uploadMissing() throws IOException {
-        List<Order> orders = orderRepository.findAll();
+        List<Order> orders = orderRepository.findByApplicantKeyOrderByOrderId(applicant.getKey());
         try (FtpUploader.Session ftp = ftpUploader.open()) {
             Set<String> existing = ftp.listFileNames();
             int uploaded = 0;
@@ -65,13 +59,13 @@ public class ReceiptService {
                 try {
                     ftp.upload(fileName, render(order, LocalDateTime.now()));
                     uploaded++;
-                    log.info("RECEIPT {} uploaded as {}", order.orderId(), fileName);
+                    log.info("RECEIPT {} uploaded as {}", order.getOrderId(), fileName);
                 } catch (IOException e) {
                     failed++;
                     // ponytail: a transfer cut midway can leave a partial file that this account cannot
                     // overwrite or delete, and the next run would skip it because the name is listed.
                     log.warn("RECEIPT {} upload failed, retry next run (if a partial {} exists on FTP, check it manually): {}",
-                            order.orderId(), fileName, e.getMessage());
+                            order.getOrderId(), fileName, e.getMessage());
                 }
             }
             if (uploaded + failed > 0) {
@@ -81,7 +75,7 @@ public class ReceiptService {
     }
 
     String fileName(Order order) {
-        return applicantName + "_" + order.orderId() + ".xml";
+        return applicant.getName() + "_" + order.getOrderId() + ".xml";
     }
 
     /**
@@ -101,8 +95,8 @@ public class ReceiptService {
                     <ITEM_NAME>%s</ITEM_NAME>
                     <PRICE>%s</PRICE>
                 </RECEIPT>
-                """.formatted(esc(o.orderId()), o.createTime() == null ? "" : DATE_TIME.format(o.createTime()),
-                DATE_TIME.format(issuedAt), esc(o.userId()), esc(o.itemId()), esc(o.itemName()), esc(o.price()));
+                """.formatted(esc(o.getOrderId()), o.getCreateTime() == null ? "" : DATE_TIME.format(o.getCreateTime()),
+                DATE_TIME.format(issuedAt), esc(o.getUserId()), esc(o.getItemId()), esc(o.getItemName()), esc(o.getPrice()));
         return xml.getBytes(StandardCharsets.UTF_8);
     }
 

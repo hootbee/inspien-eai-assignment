@@ -1,5 +1,6 @@
 package com.inspien.eai.service;
 
+import com.inspien.eai.config.ApplicantProperties;
 import com.inspien.eai.domain.Order;
 import com.inspien.eai.repository.OrderRepository;
 import com.inspien.eai.service.OrderXmlParser.Header;
@@ -13,10 +14,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import java.util.stream.Collectors;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Interface 1 business logic: order XML -> validated orders -> ORDER_TB.
@@ -24,68 +28,92 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Partial processing: valid orders are saved, invalid ones are rejected with a reason
  * (logged and returned to the caller). Bad data never reaches ORDER_TB.
  */
+@Slf4j
 @Service
+@RequiredArgsConstructor
 public class OrderService {
 
-    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
     private static final int MAX_BYTES = 100; // every column is VARCHAR2(100 BYTE), DB charset AL32UTF8
 
     /** An ITEM (or HEADER) that was not saved, and why. itemId is null for HEADER problems. */
-    public record Rejection(String userId, String itemId, String reason) {}
+    @Getter
+    @AllArgsConstructor
+    public static class Rejection {
+        private final String userId;
+        private final String itemId;
+        private final String reason;
+    }
 
-    public record Result(String requestId, int receivedItems, List<Order> saved, List<Rejection> rejected) {}
+    @Getter
+    @AllArgsConstructor
+    public static class Result {
+        private final String requestId;
+        private final int receivedItems;
+        private final List<Order> saved;
+        private final List<Rejection> rejected;
+    }
 
     /** Outcome of validation: orders still without ORDER_ID, plus rejections. */
-    record Validated(List<Order> orders, List<Rejection> rejected) {}
+    @Getter
+    @AllArgsConstructor
+    static class Validated {
+        private final List<Order> orders;
+        private final List<Rejection> rejected;
+    }
 
     private final OrderRepository orderRepository;
     private final OrderXmlParser parser;
-    private final TransactionTemplate transaction; // shop DB, auto-configured by Spring Boot
+    private final ApplicantProperties applicant;
 
-    public OrderService(OrderRepository orderRepository, OrderXmlParser parser, TransactionTemplate transaction) {
-        this.orderRepository = orderRepository;
-        this.parser = parser;
-        this.transaction = transaction;
+    /**
+     * One transaction: all valid orders of the request are saved, or none (rollback on any exception).
+     *
+     * ORDER_ID is MAX + 1 and Tomcat runs requests in parallel, so two requests at the same moment could
+     * pick the same ID. Then the PK makes the second INSERT fail, its whole request rolls back, and the
+     * caller gets 409 and sends it again (ApiExceptionHandler). No duplicate and no half-saved request.
+     */
+    // ponytail: fine for this traffic; use a DB sequence if concurrent orders become common
+    @Transactional
+    public Result receive(String xml) {
+        String requestId = UUID.randomUUID().toString().substring(0, 8);
+        Parsed parsed = parser.parse(xml);
+        log.info("[{}] received {} HEADER, {} ITEM", requestId, parsed.getHeaders().size(), parsed.getItems().size());
+
+        List<Order> stored = orderRepository.findByApplicantKeyOrderByOrderId(applicant.getKey());
+        Set<String> storedKeys = stored.stream().map(o -> o.getUserId() + "|" + o.getItemId()).collect(Collectors.toSet());
+        Validated validated = validate(parsed, storedKeys);
+
+        String lastId = stored.isEmpty() ? null : stored.get(stored.size() - 1).getOrderId(); // sorted by ORDER_ID
+        for (Order order : validated.getOrders()) {
+            lastId = IdGenerator.next(lastId);
+            order.assignId(lastId, applicant.getKey());
+        }
+        // Flush now, not at commit: a failing INSERT shows up here, before anything is logged as saved.
+        orderRepository.saveAllAndFlush(validated.getOrders());
+
+        for (Order o : validated.getOrders()) {
+            log.info("[{}] ORDER {} saved (user={}, item={})", requestId, o.getOrderId(), o.getUserId(), o.getItemId());
+        }
+        for (Rejection r : validated.getRejected()) {
+            log.warn("[{}] REJECTED user={}, item={}: {}", requestId, r.getUserId(), r.getItemId(), r.getReason());
+        }
+        log.info("[{}] done: saved {}, rejected {}", requestId, validated.getOrders().size(), validated.getRejected().size());
+        return new Result(requestId, parsed.getItems().size(), validated.getOrders(), validated.getRejected());
     }
 
     /**
-     * synchronized: Tomcat handles requests on many threads, and ORDER_ID is MAX + 1, so two requests
-     * at once could pick the same ID. The lock must cover the commit, which is why the transaction is
-     * started inside this method with TransactionTemplate: with @Transactional the commit would happen
-     * in the proxy after the lock is already released.
+     * Interface 3, last step: STATUS N -> Y. Loads the orders and changes them; JPA writes the
+     * UPDATEs at commit (dirty checking). Orders that are no longer N are left alone.
      */
-    // ponytail: one lock per app instance; use a DB sequence if the app ever runs on several servers
-    public synchronized Result receive(String xml) {
-        String requestId = UUID.randomUUID().toString().substring(0, 8);
-        Parsed parsed = parser.parse(xml);
-        log.info("[{}] received {} HEADER, {} ITEM", requestId, parsed.headers().size(), parsed.items().size());
-
-        Validated result;
-        try {
-            result = transaction.execute(status -> {
-                Validated validated = validate(parsed, orderRepository.findUserItemKeys());
-                List<Order> withIds = new ArrayList<>();
-                String lastId = orderRepository.findMaxOrderId();
-                for (Order order : validated.orders()) {
-                    lastId = IdGenerator.next(lastId);
-                    withIds.add(order.withOrderId(lastId));
-                }
-                orderRepository.insertAll(withIds);
-                return new Validated(withIds, validated.rejected());
-            }); // commit on return, rollback on any exception: all or nothing at DB level
-        } catch (RuntimeException e) {
-            log.error("[{}] DB error, rolled back: {}", requestId, e.getMessage());
-            throw e;
+    @Transactional
+    public void markShipped(List<String> orderIds) {
+        List<Order.Key> keys = orderIds.stream().map(id -> new Order.Key(id, applicant.getKey())).toList();
+        for (Order order : orderRepository.findAllById(keys)) {
+            if (Order.STATUS_NEW.equals(order.getStatus())) {
+                order.markShipped();
+                log.info("ORDER {} status {} -> {}", order.getOrderId(), Order.STATUS_NEW, Order.STATUS_SHIPPED);
+            }
         }
-
-        for (Order o : result.orders()) {
-            log.info("[{}] ORDER {} saved (user={}, item={})", requestId, o.orderId(), o.userId(), o.itemId());
-        }
-        for (Rejection r : result.rejected()) {
-            log.warn("[{}] REJECTED user={}, item={}: {}", requestId, r.userId(), r.itemId(), r.reason());
-        }
-        log.info("[{}] done: saved {}, rejected {}", requestId, result.orders().size(), result.rejected().size());
-        return new Result(requestId, parsed.items().size(), result.orders(), result.rejected());
     }
 
     /** Joins each ITEM to its HEADER by USER_ID and checks the data. Pure function, unit-tested. */
@@ -93,35 +121,40 @@ public class OrderService {
         List<Rejection> rejected = new ArrayList<>();
 
         Map<String, Header> headerByUser = new HashMap<>();
-        for (Header h : parsed.headers()) {
-            String problem = firstProblem(h.userId(), h.name(), h.address());
+        for (Header h : parsed.getHeaders()) {
+            String problem = firstProblem(h.getUserId(), h.getName(), h.getAddress());
             if (problem != null) {
-                rejected.add(new Rejection(h.userId(), null, "HEADER " + problem));
-            } else if (headerByUser.putIfAbsent(h.userId(), h) != null) {
-                rejected.add(new Rejection(h.userId(), null, "duplicate HEADER for USER_ID, first one used"));
+                rejected.add(new Rejection(h.getUserId(), null, "HEADER " + problem));
+            } else if (headerByUser.putIfAbsent(h.getUserId(), h) != null) {
+                rejected.add(new Rejection(h.getUserId(), null, "duplicate HEADER for USER_ID, first one used"));
             }
         }
 
         List<Order> orders = new ArrayList<>();
         Set<String> seenKeys = new HashSet<>(storedUserItemKeys);
         Set<String> usersWithItems = new HashSet<>();
-        for (Item i : parsed.items()) {
-            usersWithItems.add(i.userId());
-            Header h = headerByUser.get(i.userId());
-            String problem = firstProblem(i.userId(), i.itemId(), i.itemName(), i.price());
-            if (problem == null && !i.price().matches("\\d+")) {
-                problem = "PRICE is not a number: " + i.price();
+        for (Item i : parsed.getItems()) {
+            usersWithItems.add(i.getUserId());
+            Header h = headerByUser.get(i.getUserId());
+            String problem = firstProblem(i.getUserId(), i.getItemId(), i.getItemName(), i.getPrice());
+            if (problem == null && !i.getPrice().matches("\\d+")) {
+                problem = "PRICE is not a number: " + i.getPrice();
             }
             if (problem == null && h == null) {
                 problem = "no HEADER for USER_ID, NAME and ADDRESS unknown";
             }
-            if (problem == null && !seenKeys.add(i.userId() + "|" + i.itemId())) {
+            if (problem == null && !seenKeys.add(i.getUserId() + "|" + i.getItemId())) {
                 problem = "already received (same USER_ID and ITEM_ID)";
             }
             if (problem != null) {
-                rejected.add(new Rejection(i.userId(), i.itemId(), problem));
+                rejected.add(new Rejection(i.getUserId(), i.getItemId(), problem));
             } else {
-                orders.add(new Order(null, i.userId(), i.itemId(), h.name(), h.address(), i.itemName(), i.price(), null, null));
+                orders.add(Order.builder()
+                        .userId(i.getUserId()).itemId(i.getItemId())
+                        .name(h.getName()).address(h.getAddress())
+                        .itemName(i.getItemName()).price(i.getPrice())
+                        .status(Order.STATUS_NEW)
+                        .build());
             }
         }
 

@@ -28,8 +28,18 @@ class OrderServiceTest {
 
         Validated v = OrderService.validate(parsed, Set.of("USER01|ITEM07"));
 
-        assertEquals(List.of(new Order(null, "USER01", "ITEM15", "김철수", "강남구", "청바지", "33000", null, null)), v.orders());
-        List<String> reasons = v.rejected().stream().map(Rejection::reason).toList();
+        assertEquals(1, v.getOrders().size());
+        Order saved = v.getOrders().get(0);
+        assertEquals("USER01", saved.getUserId());
+        assertEquals("ITEM15", saved.getItemId());
+        assertEquals("김철수", saved.getName());     // joined from HEADER
+        assertEquals("강남구", saved.getAddress());
+        assertEquals("청바지", saved.getItemName());
+        assertEquals("33000", saved.getPrice());
+        assertEquals(Order.STATUS_NEW, saved.getStatus());
+        assertEquals(null, saved.getOrderId());      // assigned later, inside the transaction
+
+        List<String> reasons = v.getRejected().stream().map(Rejection::getReason).toList();
         assertEquals(5, reasons.size());
         assertTrue(reasons.contains("no HEADER for USER_ID, NAME and ADDRESS unknown"));
         assertTrue(reasons.contains("PRICE is not a number: free"));
@@ -45,7 +55,13 @@ class OrderServiceTest {
 
         Validated v = OrderService.validate(parsed, Set.of());
 
-        assertTrue(v.orders().isEmpty());
-        assertTrue(v.rejected().get(0).reason().startsWith("HEADER value longer than 100 bytes"));
+        assertTrue(v.getOrders().isEmpty());
+        assertTrue(v.getRejected().get(0).getReason().startsWith("HEADER value longer than 100 bytes"));
+    }
+
+    @Test
+    void newOrderIsInsertedNotMerged() {
+        Order order = Order.builder().userId("U1").build();
+        assertTrue(order.isNew()); // Spring Data then calls persist (INSERT), never merge (SELECT + UPDATE)
     }
 }

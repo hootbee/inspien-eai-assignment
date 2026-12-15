@@ -9,6 +9,9 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.util.List;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -20,25 +23,36 @@ import org.springframework.web.server.ResponseStatusException;
  *
  * The body is read as a raw stream and decoded here, not by Spring: the charset comes from
  * Content-Type (charset=...), default EUC-KR as the assignment specifies, and decoding is strict.
- * Errors become JSON through ApiExceptionHandler: 400 bad input, 405, 413, 500.
+ * Errors become JSON through ApiExceptionHandler: 400 bad input, 405, 409, 413, 500.
  */
 @RestController
+@RequiredArgsConstructor
 public class OrderController {
 
     private static final int MAX_BODY_BYTES = 5 * 1024 * 1024;
     private static final Charset DEFAULT_CHARSET = Charset.forName("EUC-KR");
 
-    /** Response body, turned into JSON by Spring (Jackson). */
-    public record ReceiveResponse(String requestId, int receivedItems, int savedCount, int rejectedCount,
-                                  List<SavedOrder> saved, List<Rejection> rejected) {}
+    /** Response body, turned into JSON by Spring (Jackson reads the getters). */
+    @Getter
+    @AllArgsConstructor
+    public static class ReceiveResponse {
+        private final String requestId;
+        private final int receivedItems;
+        private final int savedCount;
+        private final int rejectedCount;
+        private final List<SavedOrder> saved;
+        private final List<Rejection> rejected;
+    }
 
-    public record SavedOrder(String orderId, String userId, String itemId) {}
+    @Getter
+    @AllArgsConstructor
+    public static class SavedOrder {
+        private final String orderId;
+        private final String userId;
+        private final String itemId;
+    }
 
     private final OrderService orderService;
-
-    public OrderController(OrderService orderService) {
-        this.orderService = orderService;
-    }
 
     @PostMapping("/orders")
     public ReceiveResponse receive(InputStream bodyStream,
@@ -48,8 +62,8 @@ public class OrderController {
             throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "Body larger than " + MAX_BODY_BYTES + " bytes");
         }
         Result r = orderService.receive(decode(body, charsetOf(contentType)));
-        List<SavedOrder> saved = r.saved().stream().map(o -> new SavedOrder(o.orderId(), o.userId(), o.itemId())).toList();
-        return new ReceiveResponse(r.requestId(), r.receivedItems(), saved.size(), r.rejected().size(), saved, r.rejected());
+        List<SavedOrder> saved = r.getSaved().stream().map(o -> new SavedOrder(o.getOrderId(), o.getUserId(), o.getItemId())).toList();
+        return new ReceiveResponse(r.getRequestId(), r.getReceivedItems(), saved.size(), r.getRejected().size(), saved, r.getRejected());
     }
 
     /**

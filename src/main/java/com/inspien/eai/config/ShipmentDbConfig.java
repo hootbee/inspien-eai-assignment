@@ -1,30 +1,39 @@
 package com.inspien.eai.config;
 
+import com.inspien.eai.domain.Shipment;
+import com.inspien.eai.repository.ShipmentRepository;
 import com.zaxxer.hikari.HikariDataSource;
+import jakarta.persistence.EntityManagerFactory;
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.jdbc.DataSourceBuilder;
+import org.springframework.boot.jpa.EntityManagerFactoryBuilder;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ComponentScan.Filter;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.JdbcTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.context.annotation.FilterType;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
+import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
+import org.springframework.transaction.PlatformTransactionManager;
 
 /**
- * The carrier DB (SHIPMENT_TB) is a separate system from the shop DB, so it gets its own
- * connection pool, JdbcTemplate and TransactionTemplate. The shop DB uses Spring Boot's
- * auto-configured beans (spring.datasource.*).
+ * Carrier DB (SHIPMENT_TB): a separate system from the shop DB, so it gets its own connection pool,
+ * EntityManagerFactory and transaction manager. ShipmentRepository is bound to them below.
  *
- * defaultCandidate = false: these beans are injected only where @Qualifier("shipment") asks for them,
- * so plain JdbcTemplate / TransactionTemplate injection still means the shop DB, and Spring Boot's
- * auto-configuration for the shop DB does not back off because a second DataSource exists.
+ * defaultCandidate = false: these beans are used only where asked for by name, so the shop DB stays
+ * the default everywhere else, and Spring Boot still auto-configures it.
  */
 @Configuration(proxyBeanMethods = false)
+@EnableJpaRepositories(basePackageClasses = ShipmentRepository.class,
+        includeFilters = @Filter(type = FilterType.ASSIGNABLE_TYPE, classes = ShipmentRepository.class),
+        entityManagerFactoryRef = "shipmentEntityManagerFactory",
+        transactionManagerRef = "shipmentTransactionManager")
 public class ShipmentDbConfig {
 
     @Bean(defaultCandidate = false)
-    @Qualifier("shipment")
     public DataSource shipmentDataSource(@Value("${shipment.db.url}") String url,
                                          @Value("${shipment.db.user}") String user,
                                          @Value("${shipment.db.password}") String password) {
@@ -34,15 +43,19 @@ public class ShipmentDbConfig {
         return dataSource;
     }
 
+    /** Same JPA settings as the shop DB (Spring Boot's builder), but this DB and only the Shipment entity. */
     @Bean(defaultCandidate = false)
-    @Qualifier("shipment")
-    public JdbcTemplate shipmentJdbcTemplate(@Qualifier("shipment") DataSource dataSource) {
-        return new JdbcTemplate(dataSource);
+    public LocalContainerEntityManagerFactoryBean shipmentEntityManagerFactory(
+            EntityManagerFactoryBuilder builder, @Qualifier("shipmentDataSource") DataSource dataSource) {
+        return builder.dataSource(dataSource)
+                .managedTypes(PersistenceManagedTypes.of(Shipment.class.getName()))
+                .persistenceUnit("shipment")
+                .build();
     }
 
     @Bean(defaultCandidate = false)
-    @Qualifier("shipment")
-    public TransactionTemplate shipmentTransactionTemplate(@Qualifier("shipment") DataSource dataSource) {
-        return new TransactionTemplate(new JdbcTransactionManager(dataSource));
+    public PlatformTransactionManager shipmentTransactionManager(
+            @Qualifier("shipmentEntityManagerFactory") EntityManagerFactory entityManagerFactory) {
+        return new JpaTransactionManager(entityManagerFactory);
     }
 }

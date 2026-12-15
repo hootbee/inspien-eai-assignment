@@ -11,18 +11,18 @@ Java 21 + Spring Boot 4 + Maven. Connects an online shop's orders to accounting 
 
 ## Package layout
 
-Controller -> Service -> Repository (Spring MVC, JdbcTemplate, @Scheduled).
+Controller -> Service -> Repository (Spring MVC, Spring Data JPA, @Transactional, @Scheduled, Lombok).
 
 ```
 com.inspien.eai
 ├── EaiApplication  entry point (@SpringBootApplication, @EnableScheduling)
-├── config/       carrier DB connection (second DataSource)
+├── config/       JPA setup for the two DBs, config.properties bindings
 ├── setup/        step 0: call recruiting API, decrypt connection info
 ├── controller/   HTTP endpoints (POST /orders, GET /orders/status)
 ├── service/      business logic per interface
-├── repository/   JDBC access to ORDER_TB / SHIPMENT_TB
+├── repository/   Spring Data JPA repositories for ORDER_TB / SHIPMENT_TB
 ├── client/       FTP transport
-└── domain/       Order, Shipment records
+└── domain/       Order, Shipment JPA entities
 ```
 
 ## Run

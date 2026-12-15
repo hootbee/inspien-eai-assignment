@@ -7,6 +7,8 @@ import java.util.List;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
 import org.springframework.stereotype.Component;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -25,11 +27,32 @@ import org.xml.sax.helpers.DefaultHandler;
 @Component
 public class OrderXmlParser {
 
-    public record Header(String userId, String name, String address) {}
+    /** One <HEADER>: customer info. */
+    @Getter
+    @AllArgsConstructor
+    public static class Header {
+        private final String userId;
+        private final String name;
+        private final String address;
+    }
 
-    public record Item(String userId, String itemId, String itemName, String price) {}
+    /** One <ITEM>: one ordered item, linked to its HEADER by userId. */
+    @Getter
+    @AllArgsConstructor
+    public static class Item {
+        private final String userId;
+        private final String itemId;
+        private final String itemName;
+        private final String price;
+    }
 
-    public record Parsed(List<Header> headers, List<Item> items) {}
+    /** Everything in one request. */
+    @Getter
+    @AllArgsConstructor
+    public static class Parsed {
+        private final List<Header> headers;
+        private final List<Item> items;
+    }
 
     /** @throws IllegalArgumentException when the XML is malformed or has unknown elements */
     public Parsed parse(String xml) {

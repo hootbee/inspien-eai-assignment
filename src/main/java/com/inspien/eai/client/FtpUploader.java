@@ -1,5 +1,6 @@
 package com.inspien.eai.client;
 
+import com.inspien.eai.config.FtpProperties;
 import java.io.ByteArrayInputStream;
 import java.io.Closeable;
 import java.io.IOException;
@@ -7,10 +8,10 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import org.apache.commons.net.ftp.FTP;
 import org.apache.commons.net.ftp.FTPClient;
 import org.apache.commons.net.ftp.FTPReply;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -21,25 +22,12 @@ import org.springframework.stereotype.Component;
  * One session = one connection, reused for a whole batch of files.
  */
 @Component
+@RequiredArgsConstructor
 public class FtpUploader {
 
     private static final int TIMEOUT_MILLIS = 15_000;
 
-    private final String host;
-    private final int port;
-    private final String user;
-    private final String password;
-    private final String directory;
-
-    public FtpUploader(@Value("${ftp.host}") String host, @Value("${ftp.port}") int port,
-                       @Value("${ftp.user}") String user, @Value("${ftp.password}") String password,
-                       @Value("${ftp.dir}") String directory) {
-        this.host = host;
-        this.port = port;
-        this.user = user;
-        this.password = password;
-        this.directory = directory;
-    }
+    private final FtpProperties ftp;
 
     public Session open() throws IOException {
         FTPClient client = new FTPClient();
@@ -49,18 +37,18 @@ public class FtpUploader {
         client.setDataTimeout(Duration.ofMillis(TIMEOUT_MILLIS)); // data connection (list, upload): no timeout by default
         Session session = new Session(client);
         try {
-            client.connect(host, port);
+            client.connect(ftp.getHost(), ftp.getPort());
             if (!FTPReply.isPositiveCompletion(client.getReplyCode())) {
                 throw new IOException("FTP connect refused: " + client.getReplyString().trim());
             }
-            if (!client.login(user, password)) {
+            if (!client.login(ftp.getUser(), ftp.getPassword())) {
                 throw new IOException("FTP login failed: " + client.getReplyString().trim());
             }
             client.sendCommand("OPTS UTF8 ON");
             client.enterLocalPassiveMode();
             client.setFileType(FTP.BINARY_FILE_TYPE); // send bytes as-is, no line-ending conversion
-            if (!client.changeWorkingDirectory(directory)) {
-                throw new IOException("FTP directory not found: " + directory);
+            if (!client.changeWorkingDirectory(ftp.getDir())) {
+                throw new IOException("FTP directory not found: " + ftp.getDir());
             }
             return session;
         } catch (IOException e) {
