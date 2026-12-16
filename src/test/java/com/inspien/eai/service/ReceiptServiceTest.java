@@ -31,7 +31,7 @@ class ReceiptServiceTest {
 
     @Test
     void rendersOnlyAccountingFieldsAsEscapedUtf8Xml() {
-        String xml = new String(ReceiptService.render(order, LocalDateTime.of(2026, 12, 15, 9, 0, 0)), StandardCharsets.UTF_8);
+        String xml = new String(ReceiptService.toReceiptXml(order, LocalDateTime.of(2026, 12, 15, 9, 0, 0)), StandardCharsets.UTF_8);
         assertTrue(xml.startsWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"));
         assertTrue(xml.contains("<ORDER_DATE>2026-12-14 20:53:48</ORDER_DATE>"));
         assertTrue(xml.contains("<ISSUE_DATE>2026-12-15 09:00:00</ISSUE_DATE>"));

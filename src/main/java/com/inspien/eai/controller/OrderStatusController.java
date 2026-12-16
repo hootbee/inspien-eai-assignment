@@ -19,6 +19,6 @@ public class OrderStatusController {
 
     @GetMapping("/orders/status")
     public StatusResponse status(@RequestParam(required = false) String orderId) {
-        return statusService.report(orderId == null || orderId.isBlank() ? null : orderId);
+        return statusService.getOrderStatus(orderId == null || orderId.isBlank() ? null : orderId);
     }
 }

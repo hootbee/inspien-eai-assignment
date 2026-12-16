@@ -41,7 +41,7 @@ public class ReceiptService {
     // ponytail: reads all orders and lists the whole directory each run; fine for hundreds of files,
     // track sent receipts in the DB if this grows to many thousands.
     @Scheduled(initialDelay = 0, fixedDelayString = "${receipt.interval.seconds}", timeUnit = TimeUnit.SECONDS)
-    public void uploadMissing() throws IOException {
+    public void uploadMissingReceipts() throws IOException {
         List<Order> orders = orderRepository.findByApplicantKeyOrderByOrderId(applicant.getKey());
         try (FtpUploader.Session ftp = ftpUploader.open()) {
             Set<String> existing = ftp.listFileNames();
@@ -53,7 +53,7 @@ public class ReceiptService {
                     continue;
                 }
                 try {
-                    ftp.upload(fileName, render(order, LocalDateTime.now()));
+                    ftp.upload(fileName, toReceiptXml(order, LocalDateTime.now()));
                     uploaded++;
                     log.info("RECEIPT {} uploaded as {}", order.getOrderId(), fileName);
                 } catch (IOException e) {
@@ -79,7 +79,7 @@ public class ReceiptService {
      * what, how much. NAME and ADDRESS stay out on purpose (personal data accounting does not need).
      * UTF-8, declared in the file so the reader decodes it correctly.
      */
-    static byte[] render(Order o, LocalDateTime issuedAt) {
+    static byte[] toReceiptXml(Order o, LocalDateTime issuedAt) {
         String xml = """
                 <?xml version="1.0" encoding="UTF-8"?>
                 <RECEIPT>
@@ -91,12 +91,12 @@ public class ReceiptService {
                     <ITEM_NAME>%s</ITEM_NAME>
                     <PRICE>%s</PRICE>
                 </RECEIPT>
-                """.formatted(esc(o.getOrderId()), o.getCreateTime() == null ? "" : DATE_TIME.format(o.getCreateTime()),
-                DATE_TIME.format(issuedAt), esc(o.getUserId()), esc(o.getItemId()), esc(o.getItemName()), esc(o.getPrice()));
+                """.formatted(escapeXml(o.getOrderId()), o.getCreateTime() == null ? "" : DATE_TIME.format(o.getCreateTime()),
+                DATE_TIME.format(issuedAt), escapeXml(o.getUserId()), escapeXml(o.getItemId()), escapeXml(o.getItemName()), escapeXml(o.getPrice()));
         return xml.getBytes(StandardCharsets.UTF_8);
     }
 
-    private static String esc(String s) {
+    private static String escapeXml(String s) {
         return s == null ? "" : s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 }

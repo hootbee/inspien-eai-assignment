@@ -57,7 +57,7 @@ public class OrderService {
      */
     // ponytail: fine for this traffic; use a DB sequence if concurrent orders become common
     @Transactional
-    public ReceiveResponse receive(String xml) {
+    public ReceiveResponse receiveOrders(String xml) {
         String requestId = UUID.randomUUID().toString().substring(0, 8);
         Parsed parsed = parser.parse(xml);
         log.info("[{}] received {} HEADER, {} ITEM", requestId, parsed.getHeaders().size(), parsed.getItems().size());
@@ -68,7 +68,7 @@ public class OrderService {
 
         String lastId = stored.isEmpty() ? null : stored.get(stored.size() - 1).getOrderId(); // sorted by ORDER_ID
         for (Order order : validated.getOrders()) {
-            lastId = IdGenerator.next(lastId);
+            lastId = IdGenerator.nextId(lastId);
             order.assignId(lastId, applicant.getKey());
         }
         // Flush now, not at commit: a failing INSERT shows up here, before anything is logged as saved.
@@ -92,7 +92,7 @@ public class OrderService {
      * UPDATEs at commit (dirty checking). Orders that are no longer N are left alone.
      */
     @Transactional
-    public void markShipped(List<String> orderIds) {
+    public void markOrdersShipped(List<String> orderIds) {
         List<Order.Key> keys = orderIds.stream().map(id -> new Order.Key(id, applicant.getKey())).toList();
         for (Order order : orderRepository.findAllById(keys)) {
             if (Order.STATUS_NEW.equals(order.getStatus())) {
@@ -108,7 +108,7 @@ public class OrderService {
 
         Map<String, Header> headerByUser = new HashMap<>();
         for (Header h : parsed.getHeaders()) {
-            String problem = firstProblem(h.getUserId(), h.getName(), h.getAddress());
+            String problem = findValueProblem(h.getUserId(), h.getName(), h.getAddress());
             if (problem != null) {
                 rejected.add(new Rejection(h.getUserId(), null, "HEADER " + problem));
             } else if (headerByUser.putIfAbsent(h.getUserId(), h) != null) {
@@ -122,7 +122,7 @@ public class OrderService {
         for (Item i : parsed.getItems()) {
             usersWithItems.add(i.getUserId());
             Header h = headerByUser.get(i.getUserId());
-            String problem = firstProblem(i.getUserId(), i.getItemId(), i.getItemName(), i.getPrice());
+            String problem = findValueProblem(i.getUserId(), i.getItemId(), i.getItemName(), i.getPrice());
             if (problem == null && !i.getPrice().matches("\\d+")) {
                 problem = "PRICE is not a number: " + i.getPrice();
             }
@@ -153,7 +153,7 @@ public class OrderService {
     }
 
     /** Null when all values are present and fit the column, else what is wrong. */
-    private static String firstProblem(String... values) {
+    private static String findValueProblem(String... values) {
         for (String v : values) {
             if (v == null || v.isEmpty()) {
                 return "missing required value";

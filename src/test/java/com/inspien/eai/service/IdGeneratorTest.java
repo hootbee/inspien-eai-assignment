@@ -9,10 +9,10 @@ class IdGeneratorTest {
 
     @Test
     void sequence() {
-        assertEquals("A001", IdGenerator.next(null));
-        assertEquals("A010", IdGenerator.next("A009"));
-        assertEquals("B001", IdGenerator.next("A999"));
-        assertThrows(IllegalStateException.class, () -> IdGenerator.next("Z999"));
-        assertThrows(IllegalStateException.class, () -> IdGenerator.next("AB12"));
+        assertEquals("A001", IdGenerator.nextId(null));
+        assertEquals("A010", IdGenerator.nextId("A009"));
+        assertEquals("B001", IdGenerator.nextId("A999"));
+        assertThrows(IllegalStateException.class, () -> IdGenerator.nextId("Z999"));
+        assertThrows(IllegalStateException.class, () -> IdGenerator.nextId("AB12"));
     }
 }

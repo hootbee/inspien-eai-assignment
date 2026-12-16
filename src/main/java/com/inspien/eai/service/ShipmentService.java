@@ -23,7 +23,7 @@ import org.springframework.stereotype.Service;
  *
  * Two separate systems means no single transaction covers both: step 2 runs in the carrier DB's
  * transaction (Spring Data's saveAll is @Transactional, bound by ShipmentDbConfig), step 3 in the
- * shop DB's (OrderService.markShipped). This class has no @Transactional on purpose.
+ * shop DB's (OrderService.markOrdersShipped). This class has no @Transactional on purpose.
  * If step 3 fails after step 2 committed, the next run finds the shipment already exists, skips
  * the insert and only retries the status update. So an order is never shipped twice.
  */
@@ -43,7 +43,7 @@ public class ShipmentService {
      * the error (into error.log) and still runs the job again next time.
      */
     @Scheduled(initialDelay = 0, fixedDelayString = "${shipment.interval.seconds}", timeUnit = TimeUnit.SECONDS)
-    public void shipNewOrders() {
+    public void registerShipments() {
         List<Order> pending = orderRepository.findByApplicantKeyAndStatusOrderByOrderId(applicant.getKey(), Order.STATUS_NEW);
         if (pending.isEmpty()) {
             return;
@@ -52,19 +52,19 @@ public class ShipmentService {
         List<Shipment> existing = shipmentRepository.findByApplicantKeyOrderByShipmentId(applicant.getKey());
         Set<String> shippedOrderIds = existing.stream().map(Shipment::getOrderId).collect(Collectors.toSet());
         String lastShipmentId = existing.isEmpty() ? null : existing.get(existing.size() - 1).getShipmentId();
-        List<Shipment> created = plan(pending, shippedOrderIds, lastShipmentId, applicant.getKey());
+        List<Shipment> created = buildNewShipments(pending, shippedOrderIds, lastShipmentId, applicant.getKey());
 
         shipmentRepository.saveAll(created); // carrier DB, committed on return
         for (Shipment s : created) {
             log.info("SHIPMENT {} created for ORDER {}", s.getShipmentId(), s.getOrderId());
         }
 
-        orderService.markShipped(pending.stream().map(Order::getOrderId).toList()); // shop DB, own transaction
+        orderService.markOrdersShipped(pending.stream().map(Order::getOrderId).toList()); // shop DB, own transaction
         log.info("Shipment run: {} shipments created, {} orders marked shipped", created.size(), pending.size());
     }
 
     /** Which shipments to create: one per pending order that has none yet. Pure function, unit-tested. */
-    static List<Shipment> plan(List<Order> pending, Set<String> alreadyShipped, String lastShipmentId, String applicantKey) {
+    static List<Shipment> buildNewShipments(List<Order> pending, Set<String> alreadyShipped, String lastShipmentId, String applicantKey) {
         List<Shipment> shipments = new ArrayList<>();
         String lastId = lastShipmentId;
         for (Order o : pending) {
@@ -72,7 +72,7 @@ public class ShipmentService {
                 log.info("ORDER {} already has a shipment, only its status will be updated", o.getOrderId());
                 continue;
             }
-            lastId = IdGenerator.next(lastId);
+            lastId = IdGenerator.nextId(lastId);
             shipments.add(Shipment.builder()
                     .shipmentId(lastId).applicantKey(applicantKey)
                     .orderId(o.getOrderId()).itemId(o.getItemId()).address(o.getAddress())

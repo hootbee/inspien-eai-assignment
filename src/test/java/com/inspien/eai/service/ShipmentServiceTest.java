@@ -16,7 +16,7 @@ class ShipmentServiceTest {
 
     @Test
     void createsOneShipmentPerUnshippedOrderContinuingTheIdSequence() {
-        List<Shipment> plan = ShipmentService.plan(
+        List<Shipment> plan = ShipmentService.buildNewShipments(
                 List.of(order("A001", "강남구"), order("A002", "마포구"), order("A003", "용산구")),
                 Set.of("A002"), // already shipped in an earlier run that failed before the status update
                 "A009", "LJH00033");
@@ -28,7 +28,7 @@ class ShipmentServiceTest {
 
     @Test
     void firstShipmentStartsAtA001() {
-        assertEquals("A001", ShipmentService.plan(List.of(order("A001", "강남구")), Set.of(), null, "LJH00033").get(0).getShipmentId());
+        assertEquals("A001", ShipmentService.buildNewShipments(List.of(order("A001", "강남구")), Set.of(), null, "LJH00033").get(0).getShipmentId());
     }
 
     private static void assertShipment(Shipment s, String shipmentId, String orderId, String itemId, String address) {

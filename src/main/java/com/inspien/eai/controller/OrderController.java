@@ -37,7 +37,7 @@ public class OrderController {
         if (body.length > MAX_BODY_BYTES) {
             throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "Body larger than " + MAX_BODY_BYTES + " bytes");
         }
-        return orderService.receive(decode(body, charsetOf(contentType)));
+        return orderService.receiveOrders(decode(body, charsetOf(contentType)));
     }
 
     /**

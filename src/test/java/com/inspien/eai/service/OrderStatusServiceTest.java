@@ -16,10 +16,10 @@ class OrderStatusServiceTest {
 
     @Test
     void stageShowsWhatIsStillMissing() {
-        assertEquals("COMPLETED", OrderStatusService.stage(order("Y"), true, SHIPMENT));
-        assertEquals("WAITING RECEIPT, SHIPMENT", OrderStatusService.stage(order("N"), false, null));
-        assertEquals("WAITING RECEIPT(unknown)", OrderStatusService.stage(order("Y"), null, SHIPMENT));
+        assertEquals("COMPLETED", OrderStatusService.decideStage(order("Y"), true, SHIPMENT));
+        assertEquals("WAITING RECEIPT, SHIPMENT", OrderStatusService.decideStage(order("N"), false, null));
+        assertEquals("WAITING RECEIPT(unknown)", OrderStatusService.decideStage(order("Y"), null, SHIPMENT));
         // shipment registered but the status update has not happened yet
-        assertEquals("WAITING STATUS_UPDATE", OrderStatusService.stage(order("N"), true, SHIPMENT));
+        assertEquals("WAITING STATUS_UPDATE", OrderStatusService.decideStage(order("N"), true, SHIPMENT));
     }
 }

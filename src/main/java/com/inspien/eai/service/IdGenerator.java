@@ -9,7 +9,7 @@ public final class IdGenerator {
     private IdGenerator() {}
 
     /** @param lastId current max ID in the table, or null when the table is empty */
-    public static String next(String lastId) {
+    public static String nextId(String lastId) {
         if (lastId == null) {
             return "A001";
         }

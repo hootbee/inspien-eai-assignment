@@ -41,7 +41,7 @@ public class OrderStatusService {
 
     /** @param orderId one order, or null for all */
     // ponytail: reads every shipment and FTP name per call; fine for hundreds, add paging if it grows
-    public StatusResponse report(String orderId) {
+    public StatusResponse getOrderStatus(String orderId) {
         List<Order> orders = orderId == null
                 ? orderRepository.findByApplicantKeyOrderByOrderId(applicant.getKey())
                 : orderRepository.findById(new Order.Key(orderId, applicant.getKey())).map(List::of).orElse(List.of());
@@ -60,10 +60,10 @@ public class OrderStatusService {
             String file = receiptService.fileName(o);
             Boolean uploaded = ftpFiles == null ? null : ftpFiles.contains(file);
             Shipment s = shipmentByOrder.get(o.getOrderId());
-            views.add(new OrderView(o.getOrderId(), o.getUserId(), o.getItemId(), format(o.getCreateTime()), o.getStatus(),
+            views.add(new OrderView(o.getOrderId(), o.getUserId(), o.getItemId(), formatTime(o.getCreateTime()), o.getStatus(),
                     new ReceiptView(file, uploaded),
-                    s == null ? null : new ShipmentView(s.getShipmentId(), format(s.getCreateDate())),
-                    stage(o, uploaded, s)));
+                    s == null ? null : new ShipmentView(s.getShipmentId(), formatTime(s.getCreateDate())),
+                    decideStage(o, uploaded, s)));
         }
         Map<String, Long> countByStage = views.stream()
                 .collect(Collectors.groupingBy(OrderView::getStage, TreeMap::new, Collectors.counting()));
@@ -71,7 +71,7 @@ public class OrderStatusService {
     }
 
     /** COMPLETED, or what the order is still waiting for. receiptUploaded null = FTP unreachable. */
-    static String stage(Order order, Boolean receiptUploaded, Shipment shipment) {
+    static String decideStage(Order order, Boolean receiptUploaded, Shipment shipment) {
         List<String> waiting = new ArrayList<>();
         if (receiptUploaded == null) {
             waiting.add("RECEIPT(unknown)");
@@ -86,7 +86,7 @@ public class OrderStatusService {
         return waiting.isEmpty() ? "COMPLETED" : "WAITING " + String.join(", ", waiting);
     }
 
-    private static String format(LocalDateTime time) {
+    private static String formatTime(LocalDateTime time) {
         return time == null ? null : ReceiptService.DATE_TIME.format(time);
     }
 }
