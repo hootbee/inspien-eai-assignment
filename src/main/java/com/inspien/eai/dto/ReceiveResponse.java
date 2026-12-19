@@ -4,7 +4,6 @@ import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
-/** Response of POST /orders, turned into JSON by Spring (Jackson reads the getters). */
 @Getter
 @AllArgsConstructor
 public class ReceiveResponse {
@@ -24,7 +23,6 @@ public class ReceiveResponse {
         private final String itemId;
     }
 
-    /** An ITEM (or HEADER) that was not saved, and why. itemId is null for HEADER problems. */
     @Getter
     @AllArgsConstructor
     public static class Rejection {

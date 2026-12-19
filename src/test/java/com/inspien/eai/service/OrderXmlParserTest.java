@@ -23,7 +23,7 @@ class OrderXmlParserTest {
         Header h = p.getHeaders().get(0);
         assertEquals("USER01", h.getUserId());
         assertEquals("김철수", h.getName());
-        assertEquals("서울특별시 강남구", h.getAddress()); // trimmed
+        assertEquals("서울특별시 강남구", h.getAddress());
         Item i = p.getItems().get(0);
         assertEquals("USER01", i.getUserId());
         assertEquals("ITEM45", i.getItemId());

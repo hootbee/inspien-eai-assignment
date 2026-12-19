@@ -8,10 +8,6 @@ import java.util.Base64;
 import javax.crypto.Cipher;
 import javax.crypto.spec.SecretKeySpec;
 
-/**
- * Decrypts the connection info from the recruiting API (assignment slide 5):
- * AES-128 / ECB / PKCS5Padding, key = first 16 bytes of SHA-1(phone number as UTF-8).
- */
 public final class Crypto {
 
     private static final String TRANSFORMATION = "AES/ECB/PKCS5Padding";

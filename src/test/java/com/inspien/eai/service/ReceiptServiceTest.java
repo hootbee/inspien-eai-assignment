@@ -25,7 +25,6 @@ class ReceiptServiceTest {
 
     @Test
     void missingApplicantNameStopsStartup() {
-        // a blank name would upload files like "_A001.xml", which can never be deleted from FTP
         assertThrows(IllegalStateException.class, () -> new ApplicantProperties(" ", "LJH00033"));
     }
 

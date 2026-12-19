@@ -7,10 +7,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Requirement 4: GET /orders/status               every order's progress, with counts per stage
- *                GET /orders/status?orderId=A001  one order
- */
 @RestController
 @RequiredArgsConstructor
 public class OrderStatusController {

@@ -14,13 +14,6 @@ import org.apache.commons.net.ftp.FTPClient;
 import org.apache.commons.net.ftp.FTPReply;
 import org.springframework.stereotype.Component;
 
-/**
- * Transport to the accounting FTP server (commons-net). The account may only list
- * and upload new files: no download, overwrite, rename or delete.
- *
- * Usage: try (FtpUploader.Session s = uploader.open()) { s.listFileNames(); s.upload(...); }
- * One session = one connection, reused for a whole batch of files.
- */
 @Component
 @RequiredArgsConstructor
 public class FtpUploader {
@@ -31,10 +24,10 @@ public class FtpUploader {
 
     public Session open() throws IOException {
         FTPClient client = new FTPClient();
-        client.setControlEncoding("UTF-8"); // Korean file names; the server advertises UTF8
+        client.setControlEncoding("UTF-8");
         client.setConnectTimeout(TIMEOUT_MILLIS);
-        client.setDefaultTimeout(TIMEOUT_MILLIS);                   // control connection (commands)
-        client.setDataTimeout(Duration.ofMillis(TIMEOUT_MILLIS)); // data connection (list, upload): no timeout by default
+        client.setDefaultTimeout(TIMEOUT_MILLIS);
+        client.setDataTimeout(Duration.ofMillis(TIMEOUT_MILLIS));
         Session session = new Session(client);
         try {
             client.connect(ftp.getHost(), ftp.getPort());
@@ -46,7 +39,7 @@ public class FtpUploader {
             }
             client.sendCommand("OPTS UTF8 ON");
             client.enterLocalPassiveMode();
-            client.setFileType(FTP.BINARY_FILE_TYPE); // send bytes as-is, no line-ending conversion
+            client.setFileType(FTP.BINARY_FILE_TYPE);
             if (!client.changeWorkingDirectory(ftp.getDir())) {
                 throw new IOException("FTP directory not found: " + ftp.getDir());
             }
@@ -73,7 +66,6 @@ public class FtpUploader {
             return new HashSet<>(Arrays.asList(names));
         }
 
-        /** Fails when the server refuses, e.g. because the name already exists. */
         public void upload(String fileName, byte[] content) throws IOException {
             if (!client.storeFile(fileName, new ByteArrayInputStream(content))) {
                 throw new IOException("FTP upload refused for " + fileName + ": " + client.getReplyString().trim());
@@ -88,12 +80,10 @@ public class FtpUploader {
             try {
                 client.logout();
             } catch (IOException ignored) {
-                // connection may already be broken; disconnect below still frees the socket
             }
             try {
                 client.disconnect();
             } catch (IOException ignored) {
-                // nothing more to free
             }
         }
     }

@@ -19,7 +19,6 @@ class OrderStatusServiceTest {
         assertEquals("COMPLETED", OrderStatusService.decideStage(order("Y"), true, SHIPMENT));
         assertEquals("WAITING RECEIPT, SHIPMENT", OrderStatusService.decideStage(order("N"), false, null));
         assertEquals("WAITING RECEIPT(unknown)", OrderStatusService.decideStage(order("Y"), null, SHIPMENT));
-        // shipment registered but the status update has not happened yet
         assertEquals("WAITING STATUS_UPDATE", OrderStatusService.decideStage(order("N"), true, SHIPMENT));
     }
 }

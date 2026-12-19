@@ -6,9 +6,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
-/** Entry point. `java -jar eai-assignment.jar setup` runs step 0 (recruiting API) instead of the app. */
 @SpringBootApplication
-@ConfigurationPropertiesScan // ApplicantProperties, FtpProperties
+@ConfigurationPropertiesScan
 @EnableScheduling
 public class EaiApplication {
 

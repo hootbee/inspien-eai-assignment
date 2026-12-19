@@ -1,14 +1,9 @@
 package com.inspien.eai.service;
 
-/**
- * IDs are one upper-case letter + 3 digits (A001 ... A999, B001 ... Z999), as the assignment requires.
- * Shared by ORDER_ID and SHIPMENT_ID.
- */
 public final class IdGenerator {
 
     private IdGenerator() {}
 
-    /** @param lastId current max ID in the table, or null when the table is empty */
     public static String nextId(String lastId) {
         if (lastId == null) {
             return "A001";

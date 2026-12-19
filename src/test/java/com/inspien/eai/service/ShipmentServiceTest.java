@@ -18,7 +18,7 @@ class ShipmentServiceTest {
     void createsOneShipmentPerUnshippedOrderContinuingTheIdSequence() {
         List<Shipment> plan = ShipmentService.buildNewShipments(
                 List.of(order("A001", "강남구"), order("A002", "마포구"), order("A003", "용산구")),
-                Set.of("A002"), // already shipped in an earlier run that failed before the status update
+                Set.of("A002"),
                 "A009", "LJH00033");
 
         assertEquals(2, plan.size());

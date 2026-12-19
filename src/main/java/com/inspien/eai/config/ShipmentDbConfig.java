@@ -19,13 +19,6 @@ import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
 import org.springframework.transaction.PlatformTransactionManager;
 
-/**
- * Carrier DB (SHIPMENT_TB): a separate system from the shop DB, so it gets its own connection pool,
- * EntityManagerFactory and transaction manager. ShipmentRepository is bound to them below.
- *
- * defaultCandidate = false: these beans are used only where asked for by name, so the shop DB stays
- * the default everywhere else, and Spring Boot still auto-configures it.
- */
 @Configuration
 @EnableJpaRepositories(basePackageClasses = ShipmentRepository.class,
         includeFilters = @Filter(type = FilterType.ASSIGNABLE_TYPE, classes = ShipmentRepository.class),
@@ -39,11 +32,10 @@ public class ShipmentDbConfig {
                                          @Value("${shipment.db.password}") String password) {
         HikariDataSource dataSource = DataSourceBuilder.create().type(HikariDataSource.class)
                 .url(url).username(user).password(password).build();
-        dataSource.setMaximumPoolSize(2); // shared recruiting DB: keep the pool small
+        dataSource.setMaximumPoolSize(2);
         return dataSource;
     }
 
-    /** Same JPA settings as the shop DB (Spring Boot's builder), but this DB and only the Shipment entity. */
     @Bean(defaultCandidate = false)
     public LocalContainerEntityManagerFactoryBean shipmentEntityManagerFactory(
             EntityManagerFactoryBuilder builder, @Qualifier("shipmentDataSource") DataSource dataSource) {

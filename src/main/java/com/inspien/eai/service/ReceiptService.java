@@ -16,16 +16,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
-/**
- * Interface 2: one receipt XML file per order, uploaded to the accounting FTP server.
- *
- * Runs as a periodic job, decoupled from order receipt: an FTP outage never slows down
- * or fails the order API, and missed receipts are simply sent on the next run.
- *
- * The FTP listing is the record of what was sent. Each order has a fixed file name
- * ({applicant name}_{ORDER_ID}.xml), so an order whose file is already listed is skipped.
- * That keeps the job safe to repeat without needing a status column or overwrite rights.
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -37,9 +27,6 @@ public class ReceiptService {
     private final FtpUploader ftpUploader;
     private final ApplicantProperties applicant;
 
-    /** Uploads receipts for every order that has none on the server yet. Scheduling: see ShipmentService. */
-    // ponytail: reads all orders and lists the whole directory each run; fine for hundreds of files,
-    // track sent receipts in the DB if this grows to many thousands.
     @Scheduled(initialDelay = 0, fixedDelayString = "${receipt.interval.seconds}", timeUnit = TimeUnit.SECONDS)
     public void uploadMissingReceipts() throws IOException {
         List<Order> orders = orderRepository.findByApplicantKeyOrderByOrderId(applicant.getKey());
@@ -58,8 +45,6 @@ public class ReceiptService {
                     log.info("RECEIPT {} uploaded as {}", order.getOrderId(), fileName);
                 } catch (IOException e) {
                     failed++;
-                    // ponytail: a transfer cut midway can leave a partial file that this account cannot
-                    // overwrite or delete, and the next run would skip it because the name is listed.
                     log.warn("RECEIPT {} upload failed, retry next run (if a partial {} exists on FTP, check it manually): {}",
                             order.getOrderId(), fileName, e.getMessage());
                 }
@@ -74,11 +59,6 @@ public class ReceiptService {
         return applicant.getName() + "_" + order.getOrderId() + ".xml";
     }
 
-    /**
-     * DB row -> receipt XML with only what accounting needs: which order, when, who (USER_ID),
-     * what, how much. NAME and ADDRESS stay out on purpose (personal data accounting does not need).
-     * UTF-8, declared in the file so the reader decodes it correctly.
-     */
     static byte[] toReceiptXml(Order o, LocalDateTime issuedAt) {
         String xml = """
                 <?xml version="1.0" encoding="UTF-8"?>

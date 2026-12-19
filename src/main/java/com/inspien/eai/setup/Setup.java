@@ -14,14 +14,6 @@ import java.util.Properties;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Step 0, run once: calls the recruiting API, then decrypts the connection info
- * and decodes SAMPLE_DATA. Results go to setup-output/ (git-ignored) so you can
- * copy the values into config.properties.
- *
- * Run: java -jar target/eai-assignment.jar setup
- * Plain Java on purpose: it runs once, before the app has its connection info.
- */
 public class Setup {
 
     private static final String[] CONN_FIELDS = {"ORDER_TB_CONN", "SHIPMENT_TB_CONN", "FTP_CONN"};
@@ -29,7 +21,7 @@ public class Setup {
     public static void main(String[] args) throws Exception {
         Properties config = new Properties();
         try (Reader reader = Files.newBufferedReader(Path.of("config.properties"), StandardCharsets.UTF_8)) {
-            config.load(reader); // UTF-8 so the Korean name is read correctly
+            config.load(reader);
         }
         String phone = config.getProperty("applicant.phone");
 
@@ -57,7 +49,6 @@ public class Setup {
 
         StringBuilder result = new StringBuilder();
         result.append("APPLICANT_KEY = ").append(field(response.body(), "APPLICANT_KEY")).append("\n\n");
-        // Each *_CONN is an object whose values (URL, ID, PASSWORD, ...) are encrypted one by one.
         for (String name : CONN_FIELDS) {
             Matcher object = Pattern.compile("\"" + name + "\"\\s*:\\s*\\{([^}]*)\\}").matcher(response.body());
             if (!object.find()) {
@@ -81,7 +72,6 @@ public class Setup {
         System.out.println(result);
     }
 
-    /** Reads a top-level string value from the JSON response; enough here, so no JSON library. */
     static String field(String json, String name) {
         Matcher m = Pattern.compile("\"" + name + "\"\\s*:\\s*\"([^\"]*)\"").matcher(json);
         return m.find() ? m.group(1) : null;

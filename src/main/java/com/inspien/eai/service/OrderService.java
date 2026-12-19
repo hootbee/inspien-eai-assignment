@@ -25,20 +25,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Interface 1 business logic: order XML -> validated orders -> ORDER_TB.
- *
- * Partial processing: valid orders are saved, invalid ones are rejected with a reason
- * (logged and returned to the caller). Bad data never reaches ORDER_TB.
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class OrderService {
 
-    private static final int MAX_BYTES = 100; // every column is VARCHAR2(100 BYTE), DB charset AL32UTF8
+    private static final int MAX_BYTES = 100;
 
-    /** Outcome of validation: orders still without ORDER_ID, plus rejections. */
     @Getter
     @AllArgsConstructor
     static class Validated {
@@ -50,12 +43,6 @@ public class OrderService {
     private final OrderXmlParser parser;
     private final ApplicantProperties applicant;
 
-    /**
-     * One transaction: all valid orders of the request are saved, or none (rollback on any exception).
-     * ORDER_ID is MAX + 1, so two parallel requests could pick the same ID: the PK makes the later
-     * INSERT fail, that request rolls back and the caller gets 409 (ApiExceptionHandler).
-     */
-    // ponytail: fine for this traffic; use a DB sequence if concurrent orders become common
     @Transactional
     public ReceiveResponse receiveOrders(String xml) {
         String requestId = UUID.randomUUID().toString().substring(0, 8);
@@ -66,12 +53,11 @@ public class OrderService {
         Set<String> storedKeys = stored.stream().map(o -> o.getUserId() + "|" + o.getItemId()).collect(Collectors.toSet());
         Validated validated = validate(parsed, storedKeys);
 
-        String lastId = stored.isEmpty() ? null : stored.get(stored.size() - 1).getOrderId(); // sorted by ORDER_ID
+        String lastId = stored.isEmpty() ? null : stored.get(stored.size() - 1).getOrderId();
         for (Order order : validated.getOrders()) {
             lastId = IdGenerator.nextId(lastId);
             order.assignId(lastId, applicant.getKey());
         }
-        // Flush now, not at commit: a failing INSERT shows up here, before anything is logged as saved.
         orderRepository.saveAllAndFlush(validated.getOrders());
 
         for (Order o : validated.getOrders()) {
@@ -87,10 +73,6 @@ public class OrderService {
                 saved, validated.getRejected());
     }
 
-    /**
-     * Interface 3, last step: STATUS N -> Y. Loads the orders and changes them; JPA writes the
-     * UPDATEs at commit (dirty checking). Orders that are no longer N are left alone.
-     */
     @Transactional
     public void markOrdersShipped(List<String> orderIds) {
         List<Order.Key> keys = orderIds.stream().map(id -> new Order.Key(id, applicant.getKey())).toList();
@@ -102,7 +84,6 @@ public class OrderService {
         }
     }
 
-    /** Joins each ITEM to its HEADER by USER_ID and checks the data. Pure function, unit-tested. */
     static Validated validate(Parsed parsed, Set<String> storedUserItemKeys) {
         List<Rejection> rejected = new ArrayList<>();
 
@@ -152,14 +133,13 @@ public class OrderService {
         return new Validated(orders, rejected);
     }
 
-    /** Null when all values are present and fit the column, else what is wrong. */
     private static String findValueProblem(String... values) {
         for (String v : values) {
             if (v == null || v.isEmpty()) {
                 return "missing required value";
             }
             if (v.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
-                return "value longer than " + MAX_BYTES + " bytes"; // value itself left out: may be personal data, may be huge
+                return "value longer than " + MAX_BYTES + " bytes";
             }
         }
         return null;

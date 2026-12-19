@@ -19,12 +19,12 @@ class OrderServiceTest {
     void joinsByUserIdAndRejectsBadItems() {
         Parsed parsed = new Parsed(
                 List.of(new Header("USER01", "김철수", "강남구"),
-                        new Header("USER12", "이준호", "양천구")),       // no ITEM
-                List.of(new Item("USER09", "ITEM45", "선글라스", "95000"),  // no HEADER
-                        new Item("USER01", "ITEM15", "청바지", "33000"),    // valid
-                        new Item("USER01", "ITEM15", "청바지", "33000"),    // duplicate in same request
-                        new Item("USER01", "ITEM99", "모자", "free"),       // bad price
-                        new Item("USER01", "ITEM07", "가방", "10000")));   // already stored
+                        new Header("USER12", "이준호", "양천구")),
+                List.of(new Item("USER09", "ITEM45", "선글라스", "95000"),
+                        new Item("USER01", "ITEM15", "청바지", "33000"),
+                        new Item("USER01", "ITEM15", "청바지", "33000"),
+                        new Item("USER01", "ITEM99", "모자", "free"),
+                        new Item("USER01", "ITEM07", "가방", "10000")));
 
         Validated v = OrderService.validate(parsed, Set.of("USER01|ITEM07"));
 
@@ -32,12 +32,12 @@ class OrderServiceTest {
         Order saved = v.getOrders().get(0);
         assertEquals("USER01", saved.getUserId());
         assertEquals("ITEM15", saved.getItemId());
-        assertEquals("김철수", saved.getName());     // joined from HEADER
+        assertEquals("김철수", saved.getName());
         assertEquals("강남구", saved.getAddress());
         assertEquals("청바지", saved.getItemName());
         assertEquals("33000", saved.getPrice());
         assertEquals(Order.STATUS_NEW, saved.getStatus());
-        assertEquals(null, saved.getOrderId());      // assigned later, inside the transaction
+        assertEquals(null, saved.getOrderId());
 
         List<String> reasons = v.getRejected().stream().map(Rejection::getReason).toList();
         assertEquals(5, reasons.size());
@@ -49,7 +49,7 @@ class OrderServiceTest {
 
     @Test
     void rejectsValueTooLongForColumn() {
-        String longAddress = "가".repeat(34); // 34 x 3 bytes = 102 > VARCHAR2(100 BYTE)
+        String longAddress = "가".repeat(34);
         Parsed parsed = new Parsed(List.of(new Header("U1", "홍길동", longAddress)),
                 List.of(new Item("U1", "I1", "펜", "1000")));
 

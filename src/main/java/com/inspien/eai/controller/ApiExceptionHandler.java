@@ -10,13 +10,6 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/**
- * Turns exceptions from any controller into {"error": "..."} JSON:
- *   400  bad input: malformed XML, unknown or wrong charset
- *   409  two order requests picked the same ORDER_ID at once; the later one was rolled back
- *   4xx  Spring MVC errors that carry their own status (405 wrong method, 413 too large, ...)
- *   500  anything else; details stay in the server log, not in the response
- */
 @Slf4j
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -41,7 +34,7 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorBody> other(Exception e) {
-        if (e instanceof ErrorResponse spring) { // e.g. HttpRequestMethodNotSupportedException, ResponseStatusException
+        if (e instanceof ErrorResponse spring) {
             return ResponseEntity.status(spring.getStatusCode()).body(new ErrorBody(spring.getBody().getDetail()));
         }
         log.error("Request failed", e);

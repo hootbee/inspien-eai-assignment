@@ -22,13 +22,6 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-/**
- * Requirement 4: "which order got how far". Builds each order's progress live from the
- * three systems it passes through, so there is no extra state to keep in sync:
- *   ORDER_TB (received, STATUS) -> FTP listing (receipt) -> SHIPMENT_TB (shipment)
- *
- * What went wrong (rejected items, failed uploads, aborted runs) is in logs/error.log.
- */
 @Service
 @RequiredArgsConstructor
 public class OrderStatusService {
@@ -39,8 +32,6 @@ public class OrderStatusService {
     private final ReceiptService receiptService;
     private final ApplicantProperties applicant;
 
-    /** @param orderId one order, or null for all */
-    // ponytail: reads every shipment and FTP name per call; fine for hundreds, add paging if it grows
     public StatusResponse getOrderStatus(String orderId) {
         List<Order> orders = orderId == null
                 ? orderRepository.findByApplicantKeyOrderByOrderId(applicant.getKey())
@@ -52,7 +43,7 @@ public class OrderStatusService {
         try (FtpUploader.Session ftp = ftpUploader.open()) {
             ftpFiles = ftp.listFileNames();
         } catch (IOException e) {
-            ftpError = e.getMessage(); // still show DB progress when FTP is down
+            ftpError = e.getMessage();
         }
 
         List<OrderView> views = new ArrayList<>();
@@ -70,7 +61,6 @@ public class OrderStatusService {
         return new StatusResponse(views.size(), countByStage, ftpError, views);
     }
 
-    /** COMPLETED, or what the order is still waiting for. receiptUploaded null = FTP unreachable. */
     static String decideStage(Order order, Boolean receiptUploaded, Shipment shipment) {
         List<String> waiting = new ArrayList<>();
         if (receiptUploaded == null) {
@@ -81,7 +71,7 @@ public class OrderStatusService {
         if (shipment == null) {
             waiting.add("SHIPMENT");
         } else if (Order.STATUS_NEW.equals(order.getStatus())) {
-            waiting.add("STATUS_UPDATE"); // shipment exists, next shipment run sets STATUS to Y
+            waiting.add("STATUS_UPDATE");
         }
         return waiting.isEmpty() ? "COMPLETED" : "WAITING " + String.join(", ", waiting);
     }

@@ -18,10 +18,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.springframework.data.domain.Persistable;
 
-/**
- * One SHIPMENT_TB row (carrier DB): what the carrier needs to deliver one order.
- * PK is (SHIPMENT_ID, APPLICANT_KEY).
- */
 @Entity
 @Table(name = "SHIPMENT_TB")
 @IdClass(Shipment.Key.class)
@@ -48,7 +44,6 @@ public class Shipment implements Persistable<Shipment.Key> {
     @Column(name = "ADDRESS")
     private String address;
 
-    /** Filled by the DB default (SYSDATE), so JPA never writes it. */
     @Column(name = "CREATE_DATE", insertable = false, updatable = false)
     private LocalDateTime createDate;
 
@@ -60,7 +55,6 @@ public class Shipment implements Persistable<Shipment.Key> {
         return new Key(shipmentId, applicantKey);
     }
 
-    /** INSERT, never merge: same reason as Order.isNew(). */
     @Override
     public boolean isNew() {
         return !stored;

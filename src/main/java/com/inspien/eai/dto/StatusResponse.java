@@ -5,7 +5,6 @@ import java.util.Map;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
-/** Response of GET /orders/status. ftpError is null when the receipt check worked. */
 @Getter
 @AllArgsConstructor
 public class StatusResponse {
@@ -15,7 +14,6 @@ public class StatusResponse {
     private final String ftpError;
     private final List<OrderView> orders;
 
-    /** One order's progress. stage is COMPLETED or what the order still waits for. */
     @Getter
     @AllArgsConstructor
     public static class OrderView {
@@ -25,11 +23,10 @@ public class StatusResponse {
         private final String receivedAt;
         private final String status;
         private final ReceiptView receipt;
-        private final ShipmentView shipment; // null until the order is shipped
+        private final ShipmentView shipment;
         private final String stage;
     }
 
-    /** uploaded is null when the FTP server could not be reached. */
     @Getter
     @AllArgsConstructor
     public static class ReceiptView {
